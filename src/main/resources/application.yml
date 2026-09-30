@@ -1,0 +1,26 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: agent-sdk-web
+  codec:
+    max-in-memory-size: 1MB
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+agent:
+  api-key: ${AGENT_API_KEY:not-configured}
+  base-url: ${AGENT_BASE_URL:https://api.openai.com/v1}
+  model: ${AGENT_MODEL:gpt-4.1-mini}
+  selectable-models: ${AGENT_SELECTABLE_MODELS:}
+  access-token: ${AGENT_ACCESS_TOKEN:local-dev-token}
+  data-dir: ${AGENT_DATA_DIR:.agent-data}
+  skills-dir: ${AGENT_SKILLS_DIR:config/skills}
+  # Optional legacy external YAML/JSON file; application.yml is the default source.
+  tools-config: ${AGENT_TOOLS_CONFIG:}
+  max-iters: ${AGENT_MAX_ITERS:20}
+  timeout: 5m
+  shell-enabled: ${AGENT_SHELL_ENABLED:false}
