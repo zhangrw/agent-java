@@ -23,4 +23,8 @@ public class DemoTools {
         };
         return Map.of("result", result.stripTrailingZeros().toPlainString());
     }
+    @Tool(name="current_time", readOnly=true, description="Get current time in an IANA timezone, such as Asia/Shanghai.")
+    public Map<String, String> currentTime(@ToolParam(name="timezone", description="IANA timezone") String timezone) {
+        return Map.of("time", ZonedDateTime.now(ZoneId.of(timezone)).toString());
+    }
 }
