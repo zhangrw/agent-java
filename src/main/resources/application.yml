@@ -24,3 +24,7 @@ agent:
   max-iters: ${AGENT_MAX_ITERS:20}
   timeout: 5m
   shell-enabled: ${AGENT_SHELL_ENABLED:false}
+  tools:
+    allow: []
+    deny: []
+    mcp-servers: {}
