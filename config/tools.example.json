@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "transport": "stdio", "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/absolute/path/to/allowed-directory"],
+      "enableTools": ["read_file", "list_directory"], "timeout": "PT30S"
+    },
+    "remote": {"transport": "http", "url": "http://127.0.0.1:3001/mcp", "timeout": "PT30S"},
+    "legacy": {"transport": "sse", "url": "http://127.0.0.1:3002/sse", "timeout": "PT30S"}
+  }
+}
