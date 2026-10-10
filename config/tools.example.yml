@@ -1,0 +1,9 @@
+# Optional external SDK-format file selected with AGENT_TOOLS_CONFIG.
+# For Spring-bound configuration use agent.tools.mcp-servers in application.yml.
+allow: []
+deny: []
+mcpServers:
+  remote:
+    transport: http
+    url: http://127.0.0.1:3001/mcp
+    timeout: PT30S
