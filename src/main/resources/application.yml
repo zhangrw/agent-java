@@ -28,3 +28,27 @@ agent:
     allow: []
     deny: []
     mcp-servers: {}
+  execution:
+    mode: ${AGENT_EXECUTION_MODE:local}
+    command-timeout: ${AGENT_COMMAND_TIMEOUT:30s}
+    max-output-bytes: 100000
+    sandbox:
+      provider: ${AGENT_SANDBOX_PROVIDER:cubesandbox}
+      endpoint: ${SANDBOX_ENDPOINT:http://127.0.0.1:3000}
+      api-key: ${SANDBOX_API_KEY:}
+      # Provider-neutral environment reference: a template ID for CubeSandbox.
+      environment: ${SANDBOX_ENVIRONMENT:}
+      workspace-root: /workspace
+      ttl: 10m
+      request-timeout: 30s
+      max-transfer-bytes: 67108864
+      cpu: 1
+      memory-mib: 1024
+      env: {}
+      providers:
+        cubesandbox:
+          # e.g. http://cube-proxy/sandbox/{sandboxId}/{port}
+          data-plane-url: ${CUBE_DATA_PLANE_URL:}
+          domain: ${CUBE_DOMAIN:cube.app}
+          scheme: ${CUBE_SCHEME:https}
+          user: ${CUBE_USER:root}
