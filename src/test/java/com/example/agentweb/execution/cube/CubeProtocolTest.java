@@ -22,4 +22,8 @@ class CubeProtocolTest {
         assertThat(result.exitCode()).isEqualTo(7); assertThat(result.stdout()).isEqualTo("hello");
         assertThat(result.stderr()).isEqualTo("er"); assertThat(result.truncated()).isTrue();
     }
+    @Test void acceptsLegacyStatusAndStopsAtTrailer() throws Exception {
+        var result = CubeSandboxProvider.decode(stream(frame(0, "{\"event\":{\"end\":{\"status\":\"exit status 23\"}}}"), frame(2, "{}"), frame(0, "invalid")), 1024);
+        assertThat(result.exitCode()).isEqualTo(23);
+    }
 }
