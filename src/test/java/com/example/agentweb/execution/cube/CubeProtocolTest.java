@@ -26,4 +26,10 @@ class CubeProtocolTest {
         var result = CubeSandboxProvider.decode(stream(frame(0, "{\"event\":{\"end\":{\"status\":\"exit status 23\"}}}"), frame(2, "{}"), frame(0, "invalid")), 1024);
         assertThat(result.exitCode()).isEqualTo(23);
     }
+    @Test void rejectsTruncatedCompressedMissingEndAndTrailerErrors() throws Exception {
+        assertThatThrownBy(() -> CubeSandboxProvider.decode(new ByteArrayInputStream(new byte[]{0, 0}), 1024)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> CubeSandboxProvider.decode(stream(frame(1, "{}")), 1024)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> CubeSandboxProvider.decode(stream(frame(2, "{}")), 1024)).isInstanceOf(IOException.class).hasMessageContaining("EndEvent");
+        assertThatThrownBy(() -> CubeSandboxProvider.decode(stream(frame(2, "{\"error\":{\"code\":\"deadline_exceeded\"}}")), 1024)).isInstanceOf(IOException.class);
+    }
 }
