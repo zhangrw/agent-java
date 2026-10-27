@@ -1,0 +1,14 @@
+# Activate from the project directory with --spring.profiles.active=sandbox.
+# Deploy CubeSandbox separately and prepare a template before selecting this profile.
+agent:
+  shell-enabled: true
+  execution:
+    mode: sandbox
+    sandbox:
+      provider: cubesandbox
+      endpoint: ${SANDBOX_ENDPOINT:http://127.0.0.1:3000}
+      api-key: ${SANDBOX_API_KEY:}
+      environment: ${SANDBOX_ENVIRONMENT:}
+      providers:
+        cubesandbox:
+          data-plane-url: ${CUBE_DATA_PLANE_URL:}
