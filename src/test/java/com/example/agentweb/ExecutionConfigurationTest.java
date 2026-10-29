@@ -23,4 +23,15 @@ class ExecutionConfigurationTest {
                     assertThat(app.getBean(ToolProperties.class).mcpServers().get("remote").getUrl()).isEqualTo("http://127.0.0.1:3001/mcp");
                 });
     }
+    @Test void bindsGenericSandboxAndVendorOptionsWithoutConnecting() {
+        context.withPropertyValues("agent.execution.mode=sandbox", "agent.execution.sandbox.endpoint=http://127.0.0.1:3000",
+                "agent.execution.sandbox.environment=my-template", "agent.execution.sandbox.memory-mib=2048",
+                "agent.execution.sandbox.providers.cubesandbox.data-plane-url=http://127.0.0.1:8081/sandbox/{sandboxId}/{port}")
+                .run(app -> {
+                    assertThat(app).hasNotFailed();
+                    assertThat(app.getBean(ExecutionBackendFactory.class).description()).isEqualTo("sandbox:cubesandbox");
+                    assertThat(app.getBean(ExecutionProperties.class).sandbox().memoryMiB()).isEqualTo(2048);
+                    assertThat(app.getBean(CubeSandboxProperties.class).dataPlaneUrl()).contains("{sandboxId}");
+                });
+    }
 }
