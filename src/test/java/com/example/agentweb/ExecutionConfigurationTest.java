@@ -34,4 +34,15 @@ class ExecutionConfigurationTest {
                     assertThat(app.getBean(CubeSandboxProperties.class).dataPlaneUrl()).contains("{sandboxId}");
                 });
     }
+    @Test void invalidModeMissingTemplateUnknownProviderAndZeroTimeoutFailStartup() {
+        context.withPropertyValues("agent.execution.mode=typo").run(app -> assertThat(app).hasFailed());
+        context.withPropertyValues("agent.execution.mode=sandbox", "agent.execution.sandbox.endpoint=http://127.0.0.1:3000")
+                .run(app -> assertThat(app).hasFailed());
+        context.withPropertyValues("agent.execution.mode=sandbox", "agent.execution.sandbox.provider=missing", "agent.execution.sandbox.environment=template", "agent.execution.sandbox.endpoint=http://127.0.0.1:3000")
+                .run(app -> assertThat(app).hasFailed());
+        context.withPropertyValues("agent.execution.command-timeout=0s").run(app -> assertThat(app).hasFailed());
+        context.withPropertyValues("agent.execution.command-timeout=24h1m").run(app -> assertThat(app).hasFailed());
+        context.withPropertyValues("agent.execution.mode=sandbox", "agent.execution.sandbox.environment=template", "agent.execution.sandbox.endpoint=http://127.0.0.1:3000", "agent.execution.sandbox.ttl=25h")
+                .run(app -> assertThat(app).hasFailed());
+    }
 }
