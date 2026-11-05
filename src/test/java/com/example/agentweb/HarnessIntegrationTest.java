@@ -54,4 +54,22 @@ class HarnessIntegrationTest {
         return new AgentProperties("test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "test-model",
                 directory.resolve("data"), directory.resolve("skills"), Files.exists(directory.resolve("tools.json")) ? directory.resolve("tools.json") : null, 5, Duration.ofSeconds(30), false, "test-token");
     }
+    @Test void harnessExecutesRealToolAndRestoresConversation() throws Exception {
+        var props = properties(); var factory = new AgentFactory(props); var key = new SessionKey("alice", "conversation");
+        try (var agent = factory.create(key)) {
+            assertThat(agent.getToolkit().getToolNames()).contains("calculate", "current_time", "load_skill_through_path", "agent_spawn", "memory_save");
+            assertThat(agent.getSkillRepositories().stream().flatMap(repo -> repo.getAllSkillNames().stream())).contains("report-assistant");
+            var events = agent.streamEvents("请计算128乘36", factory.context(key)).collectList().block(Duration.ofSeconds(30));
+            assertThat(events).extracting(e -> e.getType()).contains(AgentEventType.TOOL_CALL_START, AgentEventType.TOOL_RESULT_END, AgentEventType.TEXT_BLOCK_DELTA);
+            assertThat(requests).anyMatch(request -> request.contains("4608"));
+            assertThat(agent.getSubagentAgentManager().hasAgent("researcher")).isTrue();
+        }
+        int before = requests.size();
+        try (var agent = factory.create(key)) { agent.call("继续", factory.context(key)).block(Duration.ofSeconds(30)); }
+        assertThat(requests.subList(before, requests.size())).anyMatch(request -> request.contains("请计算128乘36"));
+        try (var agent = factory.create(new SessionKey("bob", "conversation"))) {
+            agent.call("新会话", factory.context(new SessionKey("bob", "conversation"))).block(Duration.ofSeconds(30));
+        }
+        assertThat(requests.getLast()).doesNotContain("请计算128乘36");
+    }
 }
