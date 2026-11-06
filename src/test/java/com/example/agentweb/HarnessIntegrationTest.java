@@ -72,4 +72,12 @@ class HarnessIntegrationTest {
         }
         assertThat(requests.getLast()).doesNotContain("请计算128乘36");
     }
+    @Test void serviceEmitsOrderedSseAndReleasesSession() {
+        var props = properties(); var service = new AgentService(new AgentFactory(props), props); var key = new SessionKey("demo", "sse");
+        var events = service.chat(key, "计算", false).collectList().block(Duration.ofSeconds(30));
+        assertThat(events.getLast().event()).isEqualTo("DONE");
+        assertThat(events).noneMatch(e -> "ERROR".equals(e.event()));
+        for (int i = 0; i < events.size(); i++) assertThat(events.get(i).id()).isEqualTo(Integer.toString(i + 1));
+        assertThat(service.status(key).get("running")).isEqualTo(false);
+    }
 }
