@@ -80,4 +80,12 @@ class HarnessIntegrationTest {
         for (int i = 0; i < events.size(); i++) assertThat(events.get(i).id()).isEqualTo(Integer.toString(i + 1));
         assertThat(service.status(key).get("running")).isEqualTo(false);
     }
+    void configureMcp(boolean readOnly) throws Exception {
+        toolName = "echo_test"; toolArguments = Map.of("text", "mcp-verified");
+        var configuration = Map.of("mcpServers", Map.of("fixture", Map.of(
+                "transport", "stdio", "command", Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "args", List.of("-cp", System.getProperty("java.class.path"), McpFixture.class.getName(), Boolean.toString(readOnly)),
+                "timeout", "PT10S", "initializationTimeout", "PT10S")));
+        Files.writeString(directory.resolve("tools.json"), Json.write(configuration));
+    }
 }
