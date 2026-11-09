@@ -88,4 +88,14 @@ class HarnessIntegrationTest {
                 "timeout", "PT10S", "initializationTimeout", "PT10S")));
         Files.writeString(directory.resolve("tools.json"), Json.write(configuration));
     }
+    @Test void connectsToMcpAndExecutesImportedTool() throws Exception {
+        configureMcp(true);
+        var props = properties(); var factory = new AgentFactory(props); var key = new SessionKey("demo", "mcp");
+        try (var agent = factory.create(key)) {
+            assertThat(agent.getToolkit().getToolNames()).contains("echo_test");
+            var events = agent.streamEvents("调用MCP工具", factory.context(key)).collectList().block(Duration.ofSeconds(30));
+            assertThat(events).extracting(e -> e.getType()).contains(AgentEventType.TOOL_RESULT_END);
+            assertThat(requests).anyMatch(request -> request.contains("echo:mcp-verified"));
+        }
+    }
 }
