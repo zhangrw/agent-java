@@ -98,4 +98,19 @@ class HarnessIntegrationTest {
             assertThat(requests).anyMatch(request -> request.contains("echo:mcp-verified"));
         }
     }
+    @Test void approvalSurvivesServiceRecreationAndResumesOriginalCall() throws Exception {
+        configureMcp(false);
+        var props = properties(); var key = new SessionKey("demo", "approval");
+        var service = new AgentService(new AgentFactory(props), props);
+        var events = service.chat(key, "调用写入型MCP工具", false).collectList().block(Duration.ofSeconds(30));
+        assertThat(events).extracting(e -> e.event()).contains("REQUIRE_USER_CONFIRM");
+        var pending = (AgentService.Pending) service.status(key).get("pending");
+        assertThat(pending).isNotNull();
+        var restarted = new AgentService(new AgentFactory(props), props);
+        var resumed = restarted.approve(key, new AgentService.Approval(pending.replyId(), Map.of("call_calc", true)))
+                .collectList().block(Duration.ofSeconds(30));
+        assertThat(resumed).extracting(e -> e.event()).contains("USER_CONFIRM_RESULT", "TOOL_RESULT_END", "DONE").doesNotContain("ERROR");
+        assertThat(restarted.status(key)).doesNotContainKey("pending");
+        assertThat(requests).anyMatch(request -> request.contains("echo:mcp-verified"));
+    }
 }
