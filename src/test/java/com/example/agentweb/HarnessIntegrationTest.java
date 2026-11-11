@@ -113,4 +113,15 @@ class HarnessIntegrationTest {
         assertThat(restarted.status(key)).doesNotContainKey("pending");
         assertThat(requests).anyMatch(request -> request.contains("echo:mcp-verified"));
     }
+    @Test void loadsPackagedSkillThroughHarnessTool() {
+        var props = properties(); var factory = new AgentFactory(props); var key = new SessionKey("demo", "skill");
+        try (var agent = factory.create(key)) {
+            var skill = agent.getSkillRepositories().stream().flatMap(repo -> repo.getAllSkills().stream())
+                    .filter(item -> item.getName().equals("report-assistant")).findFirst().orElseThrow();
+            toolName = "load_skill_through_path";
+            toolArguments = Map.of("skillId", skill.getSkillId(), "path", "SKILL.md");
+            agent.streamEvents("使用报告技能", factory.context(key)).blockLast(Duration.ofSeconds(30));
+            assertThat(requests).anyMatch(request -> request.contains("明确报告目标"));
+        }
+    }
 }
