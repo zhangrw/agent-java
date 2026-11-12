@@ -124,4 +124,30 @@ class HarnessIntegrationTest {
             assertThat(requests).anyMatch(request -> request.contains("明确报告目标"));
         }
     }
+    @Test void webServerServesUiAndStreamsRealHarnessEvents() throws Exception {
+        try (var application = new org.springframework.boot.builder.SpringApplicationBuilder(AgentWebApplication.class).run(
+                "--server.port=0", "--agent.api-key=test-key", "--agent.access-token=test-token",
+                "--agent.base-url=http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "--agent.model=test-model",
+                "--agent.data-dir=" + directory.resolve("http-data"), "--agent.skills-dir=" + directory.resolve("http-skills"),
+                "--agent.tools-config=")) {
+            String base = "http://127.0.0.1:" + application.getEnvironment().getProperty("local.server.port");
+            var client = java.net.http.HttpClient.newHttpClient();
+            var ui = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + "/")).GET().build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(ui.statusCode()).isEqualTo(200); assertThat(ui.body()).contains("Agent Harness");
+            String api = base + "/api/users/demo/sessions/http/chat";
+            var unauthorized = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(api)).POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"))
+                    .header("Content-Type", "application/json").build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(unauthorized.statusCode()).isEqualTo(401);
+            var response = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(api))
+                    .header("Authorization", "Bearer test-token").header("Content-Type", "application/json")
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"message\":\"计算128乘36\"}")).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(200);
+            assertThat(response.headers().firstValue("content-type").orElse("")).contains("text/event-stream");
+            assertThat(response.body()).contains("event:TOOL_CALL_START", "event:TOOL_RESULT_END", "event:TEXT_BLOCK_DELTA", "event:DONE").doesNotContain("event:ERROR");
+            var bad = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(api))
+                    .header("Authorization", "Bearer test-token").header("Content-Type", "application/json")
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"message\":\"\"}")).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(bad.statusCode()).isEqualTo(400);
+        }
+    }
 }
