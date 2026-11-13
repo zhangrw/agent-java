@@ -150,4 +150,20 @@ class HarnessIntegrationTest {
             assertThat(bad.statusCode()).isEqualTo(400);
         }
     }
+    @Test void rejectsConcurrentRunsAndCancelsWithoutHoldingSession() throws Exception {
+        modelGate = new java.util.concurrent.CountDownLatch(1);
+        var props = properties(); var service = new AgentService(new AgentFactory(props), props); var key = new SessionKey("demo", "cancel");
+        var completed = new java.util.concurrent.CompletableFuture<Void>();
+        var events = new CopyOnWriteArrayList<org.springframework.http.codec.ServerSentEvent<String>>();
+        service.chat(key, "等待模型", false).subscribe(events::add, completed::completeExceptionally, () -> completed.complete(null));
+        try {
+            assertThat(modelEntered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> service.chat(key, "重复请求", false).blockLast(Duration.ofSeconds(3)))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                    .hasMessageContaining("409");
+            assertThat(service.cancel(key)).isTrue();
+            completed.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(events).extracting(e -> e.event()).contains("DONE").doesNotContain("ERROR");
+        } finally { modelGate.countDown(); service.shutdown(); }
+    }
 }
