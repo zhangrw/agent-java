@@ -166,4 +166,17 @@ class HarnessIntegrationTest {
             assertThat(events).extracting(e -> e.event()).contains("DONE").doesNotContain("ERROR");
         } finally { modelGate.countDown(); service.shutdown(); }
     }
+    @Test void loadsExternalYamlToolsAlongsideLegacyJsonSupport() throws Exception {
+        configureMcp(true);
+        var tree = Json.MAPPER.readTree(directory.resolve("tools.json").toFile());
+        var yaml = directory.resolve("tools.yml");
+        new com.fasterxml.jackson.databind.ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).writeValue(yaml.toFile(), tree);
+        var original = properties();
+        var props = new AgentProperties(original.apiKey(), original.baseUrl(), original.model(), original.dataDir(), original.skillsDir(), yaml,
+                original.maxIters(), original.timeout(), original.shellEnabled(), original.accessToken());
+        var factory = new AgentFactory(props);
+        var agent = factory.create(new SessionKey("demo", "yaml"));
+        try { assertThat(agent.getToolkit().getToolNames()).contains("echo_test"); }
+        finally { factory.close(agent); }
+    }
 }
