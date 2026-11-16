@@ -111,4 +111,14 @@ class SandboxIntegrationTest {
     static void frame(DataOutputStream stream, int flags, Object value) throws IOException {
         byte[] json = Json.write(value).getBytes(StandardCharsets.UTF_8); stream.writeByte(flags); stream.writeInt(json.length); stream.write(json);
     }
+    @Test void adapterExecutesCommandsTransfersBinaryAndDeletesRuntime() throws Exception {
+        try (var session = provider.create(execution().sandbox())) {
+            byte[] binary = new byte[]{0, 1, -1, 42}; session.upload("/workspace/test.bin", binary);
+            assertThat(session.download("/workspace/test.bin", 10)).isEqualTo(binary);
+            var result = session.execute("printf remote-output", "/workspace", Duration.ofSeconds(3), 4096);
+            assertThat(result.stdout()).isEqualTo("remote-output"); assertThat(result.exitCode()).isZero();
+            assertThatThrownBy(() -> session.download("/workspace/test.bin", 2)).isInstanceOf(IOException.class);
+        }
+        assertThat(created.get()).isEqualTo(1); assertThat(deleted.get()).isEqualTo(1); assertThat(auth).containsOnly("Bearer control-secret");
+    }
 }
