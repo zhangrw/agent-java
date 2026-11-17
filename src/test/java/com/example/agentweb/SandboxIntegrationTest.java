@@ -121,4 +121,24 @@ class SandboxIntegrationTest {
         }
         assertThat(created.get()).isEqualTo(1); assertThat(deleted.get()).isEqualTo(1); assertThat(auth).containsOnly("Bearer control-secret");
     }
+    @Test void agentScopeBridgeProjectsSkillsAndRestoresWorkspaceInFreshRuntime() throws Exception {
+        Path host = directory.resolve("host"); Files.createDirectories(host.resolve("skills/demo"));
+        Files.writeString(host.resolve("AGENTS.md"), "workspace instructions");
+        Files.writeString(host.resolve("skills/demo/SKILL.md"), "sandbox skill");
+        var spec = new AdapterFilesystemSpec(provider, execution(), directory.resolve("snapshots"));
+        var context = spec.toSandboxContext(host);
+        @SuppressWarnings("unchecked") var client = (SandboxClient<SandboxClientOptions>) context.getClient();
+        var sandbox = client.create(context.getWorkspaceSpec(), context.getSnapshotSpec(), context.getClientOptions());
+        sandbox.start();
+        assertThat(sandbox.exec(RuntimeContext.empty(), "cat skills/demo/SKILL.md", 3).stdout()).isEqualTo("sandbox skill");
+        assertThat(sandbox.exec(RuntimeContext.empty(), "printf persistent > result.txt", 3).exitCode()).isZero();
+        sandbox.stop(); sandbox.shutdown();
+        String serialized = client.serializeState(sandbox.getState());
+        assertThat(serialized).doesNotContain("control-secret", "envd-secret", "traffic-secret");
+        var restored = client.resume(client.deserializeState(serialized, new LocalSnapshotSpec(directory.resolve("snapshots"))));
+        restored.start();
+        assertThat(restored.exec(RuntimeContext.empty(), "cat result.txt", 3).stdout()).isEqualTo("persistent");
+        restored.stop(); restored.shutdown();
+        assertThat(created.get()).isEqualTo(2); assertThat(deleted.get()).isEqualTo(2);
+    }
 }
