@@ -141,4 +141,12 @@ class SandboxIntegrationTest {
         restored.stop(); restored.shutdown();
         assertThat(created.get()).isEqualTo(2); assertThat(deleted.get()).isEqualTo(2);
     }
+    @Test void startupFailureCleansRuntimeWithoutLocalFallback() throws Exception {
+        failCommands = true;
+        var context = new AdapterFilesystemSpec(provider, execution(), directory.resolve("snapshots")).toSandboxContext(directory);
+        @SuppressWarnings("unchecked") var client = (SandboxClient<SandboxClientOptions>) context.getClient();
+        var sandbox = client.create(context.getWorkspaceSpec(), context.getSnapshotSpec(), context.getClientOptions());
+        assertThatThrownBy(sandbox::start).isInstanceOf(Exception.class);
+        assertThat(created.get()).isEqualTo(1); assertThat(deleted.get()).isEqualTo(1);
+    }
 }
