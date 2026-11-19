@@ -149,4 +149,25 @@ class SandboxIntegrationTest {
         assertThatThrownBy(sandbox::start).isInstanceOf(Exception.class);
         assertThat(created.get()).isEqualTo(1); assertThat(deleted.get()).isEqualTo(1);
     }
+    @Test void fullHarnessResumesApprovalAndExecutesShellOnlyInSandbox() throws Exception {
+        var model = new HarnessIntegrationTest(); model.directory = directory.resolve("model"); model.startModel();
+        try {
+            model.toolName = "execute"; model.toolArguments = Map.of("command", "printf remote-agent");
+            var original = model.properties();
+            var properties = new AgentProperties(original.apiKey(), original.baseUrl(), original.model(), original.dataDir(), original.skillsDir(), null,
+                    original.maxIters(), original.timeout(), true, original.accessToken());
+            var factory = new AgentFactory(properties, new ExecutionBackendFactory(execution(), List.of(provider)), new ToolProperties());
+            var service = new AgentService(factory, properties); var key = new SessionKey("demo", "sandbox-agent");
+            var first = service.chat(key, "在沙箱执行命令", false).collectList().block(Duration.ofSeconds(30));
+            assertThat(first).extracting(e -> e.event()).contains("REQUIRE_USER_CONFIRM").doesNotContain("ERROR");
+            var pending = (AgentService.Pending) service.status(key).get("pending");
+            var result = service.approve(key, new AgentService.Approval(pending.replyId(), Map.of("call_calc", true)))
+                    .collectList().block(Duration.ofSeconds(30));
+            assertThat(result).extracting(e -> e.event()).contains("TOOL_RESULT_END", "TEXT_BLOCK_DELTA", "DONE").doesNotContain("ERROR");
+            assertThat(model.requests).anyMatch(request -> request.contains("remote-agent"));
+            assertThat(commands).contains("printf remote-agent");
+            assertThat(service.status(key).get("execution")).isEqualTo("sandbox:cubesandbox");
+            assertThat(created.get()).isEqualTo(deleted.get());
+        } finally { model.stopModel(); }
+    }
 }
