@@ -170,4 +170,16 @@ class SandboxIntegrationTest {
             assertThat(created.get()).isEqualTo(deleted.get());
         } finally { model.stopModel(); }
     }
+    @Test void snapshotFailureIsReportedToSseClientAndStillDeletesRuntime() throws Exception {
+        var model = new HarnessIntegrationTest(); model.directory = directory.resolve("failure-model"); model.startModel();
+        failDownloads = true;
+        try {
+            var properties = model.properties();
+            var factory = new AgentFactory(properties, new ExecutionBackendFactory(execution(), List.of(provider)), new ToolProperties());
+            var service = new AgentService(factory, properties);
+            var events = service.chat(new SessionKey("demo", "snapshot-failure"), "计算", false).collectList().block(Duration.ofSeconds(30));
+            assertThat(events).extracting(e -> e.event()).contains("ERROR").doesNotContain("DONE");
+            assertThat(created.get()).isEqualTo(deleted.get());
+        } finally { model.stopModel(); }
+    }
 }
