@@ -182,4 +182,10 @@ class SandboxIntegrationTest {
             assertThat(created.get()).isEqualTo(deleted.get());
         } finally { model.stopModel(); }
     }
+    @Test void rejectsHostStdioMcpInSandboxMode() {
+        var server = new io.agentscope.harness.agent.tools.McpServerConfig(); server.setTransport("stdio");
+        var props = new AgentProperties("key", "http://127.0.0.1/v1", "test", directory, directory, null, 5, Duration.ofSeconds(10), false, "token");
+        assertThatThrownBy(() -> new AgentFactory(props, new ExecutionBackendFactory(execution(), List.of(provider)),
+                new ToolProperties(List.of(), List.of(), Map.of("host", server)))).hasMessageContaining("stdio MCP");
+    }
 }
