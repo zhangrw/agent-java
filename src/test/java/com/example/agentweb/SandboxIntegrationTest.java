@@ -188,4 +188,20 @@ class SandboxIntegrationTest {
         assertThatThrownBy(() -> new AgentFactory(props, new ExecutionBackendFactory(execution(), List.of(provider)),
                 new ToolProperties(List.of(), List.of(), Map.of("host", server)))).hasMessageContaining("stdio MCP");
     }
+    @Test void providerSelectionIsExtensibleAndRejectsUnknownNames() {
+        var local = new ExecutionBackendFactory(ExecutionProperties.localDefaults(), List.of());
+        assertThat(local.description()).isEqualTo("local");
+        assertThatThrownBy(() -> new ExecutionBackendFactory(execution(), List.of())).hasMessageContaining("No adapter installed");
+        assertThat(new ExecutionBackendFactory(execution(), List.of(provider)).description()).isEqualTo("sandbox:cubesandbox");
+        var settings = execution().sandbox();
+        var futureSettings = new ExecutionProperties.SandboxSettings("opensandbox", settings.endpoint(), settings.apiKey(), settings.environment(), settings.workspaceRoot(),
+                settings.ttl(), settings.requestTimeout(), settings.maxTransferBytes(), settings.cpu(), settings.memoryMiB(), settings.env());
+        SandboxProvider futureAdapter = new SandboxProvider() {
+            public String id() { return "opensandbox"; }
+            public void validate(ExecutionProperties.SandboxSettings config) { config.validate(); }
+            public SandboxSession create(ExecutionProperties.SandboxSettings config) { throw new UnsupportedOperationException("Test registration only"); }
+        };
+        var futureConfig = new ExecutionProperties(ExecutionProperties.Mode.SANDBOX, execution().commandTimeout(), execution().maxOutputBytes(), futureSettings);
+        assertThat(new ExecutionBackendFactory(futureConfig, List.of(futureAdapter)).description()).isEqualTo("sandbox:opensandbox");
+    }
 }
