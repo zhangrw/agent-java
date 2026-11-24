@@ -179,4 +179,33 @@ class HarnessIntegrationTest {
         try { assertThat(agent.getToolkit().getToolNames()).contains("echo_test"); }
         finally { factory.close(agent); }
     }
+    @Test void workbenchKeepsExecutingAfterSendStreamClosesAndDrainsQueue() throws Exception {
+        modelGate = new java.util.concurrent.CountDownLatch(1);
+        var props = properties();
+        var service = new AgentService(new AgentFactory(props), props);
+        var workbench = new WorkbenchController(service, props, "alternate");
+        var timeout = Duration.ofSeconds(15);
+        try {
+            workbench.stream("demo", "workbench", new WorkbenchController.Action(
+                    "send", "first instruction", props.model(), List.of(), null)).next().block(timeout);
+            assertThat(modelEntered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var queued = workbench.stream("demo", "workbench", new WorkbenchController.Action(
+                    "send", "second instruction", "alternate", List.of("report-assistant"), null,
+                    "high", List.of(new WorkbenchController.Attachment("notes.txt", "attached test content"))))
+                    .next().block(timeout);
+            assertThat(queued.data()).contains("second instruction", "alternate");
+            modelGate.countDown();
+            var complete = workbench.stream("demo", "workbench", new WorkbenchController.Action(
+                    "watch", null, null, null, null)).filter(event -> {
+                        try { return Json.MAPPER.readTree(event.data()).path("history").size() == 2; }
+                        catch (Exception e) { throw new IllegalStateException(e); }
+                    }).next().block(timeout);
+            assertThat(complete.data()).contains("first instruction", "second instruction", "完成");
+            assertThat(requests).anyMatch(request -> request.contains("alternate") && request.contains("second instruction")
+                    && request.contains("attached test content") && request.contains("\"reasoning_effort\":\"high\""));
+        } finally {
+            modelGate.countDown();
+            workbench.shutdown();
+        }
+    }
 }
