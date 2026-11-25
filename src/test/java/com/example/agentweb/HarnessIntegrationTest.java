@@ -208,4 +208,6 @@ class HarnessIntegrationTest {
             workbench.shutdown();
         }
     }
+
+    @Test void rejectsTraversal() { assertThatThrownBy(() -> new SessionKey("../alice", "x")).isInstanceOf(IllegalArgumentException.class); }
 }
