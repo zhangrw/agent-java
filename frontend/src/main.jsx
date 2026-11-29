@@ -1,0 +1,239 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Bubble, Conversations, Sender, XProvider } from '@ant-design/x';
+import { Alert, Button, Input, Modal, Popover, Select, Space, Tag } from 'antd';
+import { createParser } from 'eventsource-parser';
+import './style.css';
+
+async function connect(path, token, payload, signal, onEvent) {
+  const response = await fetch(path, {
+    method: 'POST', signal,
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）');
+  const parser = createParser({ onEvent: event => onEvent(JSON.parse(event.data)) });
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) parser.feed(chunk);
+}
+
+function App() {
+  const [token, setToken] = useState(sessionStorage.getItem('agent-token') || '');
+  const [session, setSession] = useState(localStorage.getItem('agent-session') || 'default');
+  const [connection, setConnection] = useState(null);
+  const [settings, setSettings] = useState(false);
+  const [sessions, setSessions] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('agent-sessions')) || [{ key: 'default', label: '默认会话' }]; }
+    catch { return [{ key: 'default', label: '默认会话' }]; }
+  });
+  const [state, setState] = useState(null);
+  const [model, setModel] = useState();
+  const [skills, setSkills] = useState([]);
+  const [effort, setEffort] = useState('default');
+  const [attachments, setAttachments] = useState([]);
+  const picker = useRef(null);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const anchor = useRef(null);
+
+  useEffect(() => {
+    if (!connection) return;
+    const controller = new AbortController();
+    let timer;
+    async function watch() {
+      try {
+        await connect(connection.path, connection.token, { action: 'watch' }, controller.signal, result => {
+          setState(result);
+        });
+      } catch (failure) {
+        if (!controller.signal.aborted) setError(failure.message);
+      }
+      if (!controller.signal.aborted) timer = setTimeout(watch, 1500);
+    }
+    watch();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [connection]);
+  useEffect(() => { anchor.current?.scrollIntoView({ block: 'nearest' }); }, [state?.text, state?.history?.length]);
+
+  function remember(id, title, existingOnly = false) {
+    setSessions(previous => {
+      const existing = previous.find(item => item.key === id);
+      if (existingOnly && !existing) return previous;
+      const next = existing
+        ? previous.map(item => item.key === id && title ? { ...item, label: title } : item)
+        : [{ key: id, label: title || '新会话' }, ...previous];
+      localStorage.setItem('agent-sessions', JSON.stringify(next));
+      return next;
+    });
+  }
+  function open(id = session, accessToken = token) {
+    if (!/^[\w-]{1,64}$/.test(id)) return setError('会话 ID 只能包含字母、数字、下划线和连字符');
+    sessionStorage.setItem('agent-token', accessToken);
+    localStorage.setItem('agent-session', id);
+    remember(id);
+    setSession(id); setSettings(false); setError('');
+    setState(null); setModel(undefined); setSkills([]); setAttachments([]); setEffort('default'); setValue('');
+    setConnection({ id, token: accessToken, path: '/api/workbench/demo/' + encodeURIComponent(id) });
+  }
+  useEffect(() => {
+    const saved = sessionStorage.getItem('agent-token');
+    if (saved && sessions.some(item => item.key === session)) open(session, saved);
+  }, []);
+  function newSession() {
+    open(crypto.randomUUID());
+  }
+  async function action(payload) {
+    if (!connection) return;
+    const controller = new AbortController();
+    try {
+      await connect(connection.path, connection.token, payload, controller.signal, () => controller.abort());
+      return true;
+    } catch (failure) {
+      if (controller.signal.aborted) return true;
+      setError(failure.message);
+    }
+  }
+  async function submit(message) {
+    if (!message.trim()) return;
+    if (!state) return;
+    const id = connection.id;
+    if (await action({ action: 'send', message, model: model || state.models[0], skills, effort: effort === 'default' ? null : effort, attachments })) {
+      if (!state.current && !state.history.length && !state.pending.length) remember(id, message.trim().slice(0, 26), true);
+      setValue(previous => previous === message ? '' : previous);
+      setAttachments(previous => previous.filter(file => !attachments.includes(file)));
+    }
+  }
+  function approve(confirmed) {
+    const { replyId, toolCalls } = state.approval;
+    return action({ action: 'approve', approval: { replyId, decisions: Object.fromEntries(toolCalls.map(tool => [tool.id, confirmed])) } });
+  }
+  async function addFiles(event) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (files.some(file => !/\.(txt|md|csv|json|yaml|yml|log)$/i.test(file.name)) ||
+        files.length + attachments.length > 4 || files.some(file => file.size > 64000)) {
+      setError('请选择最多 4 个文本文件，总内容不超过 64,000 字符。');
+      return;
+    }
+    try {
+      const loaded = await Promise.all(files.map(async file => ({ name: file.name, text: await file.text() })));
+      setAttachments(previous => {
+        const combined = [...previous, ...loaded];
+        return combined.length <= 4 && combined.reduce((length, file) => length + file.text.length, 0) <= 64000
+          ? combined : previous;
+      });
+      if ([...attachments, ...loaded].reduce((length, file) => length + file.text.length, 0) > 64000)
+        setError('附件总内容不能超过 64,000 字符。');
+    } catch { setError('无法读取附件。'); }
+  }
+  function renderTurn(instruction, text, tools, status, failure, thinking) {
+    return <article key={instruction.id}>
+      <Bubble placement="end" content={instruction.message} />
+      <div className="meta"><Tag>{instruction.model}</Tag>{status}{instruction.skills.length ? ' · ' + instruction.skills.join('、') : ''}</div>
+      {tools.length > 0 && <details><summary>工具调用（{tools.length}）</summary>{tools.join('、')}</details>}
+      {instruction.files?.length > 0 && <div className="meta">{instruction.files.map((file, index) => <Tag key={index}>{file}</Tag>)}</div>}
+      {thinking && <details className="thinking" open={status === '执行中' ? true : undefined}>
+        <summary>{status === '执行中' && !text ? '模型正在思考' : '模型思考'}</summary>
+        <div>{thinking}</div>
+      </details>}
+      {(text || failure) && <Bubble content={<div className="answer">{text || failure}</div>} />}
+    </article>;
+  }
+  const hasTurns = Boolean(state?.history.length || state?.current || state?.pending.length);
+  const suggestions = [
+    ['计算与工具', '用工具计算 238 × 46，并说明结果。'],
+    ['生成报告', '使用报告助手 Skill，列出一份项目周报提纲。'],
+    ['拆解任务', '给我一份 Java Web 项目的上线检查清单。'],
+  ];
+  return <XProvider theme={{ token: { colorPrimary: '#3858d9', borderRadius: 10 } }}>
+    <div className="workbench">
+      <aside className="sidebar" aria-label="会话列表">
+        <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><strong>Agent 工作台</strong></div>
+        <Button block type="primary" onClick={newSession}>＋ 新会话</Button>
+        <div className="side-label">最近会话</div>
+        <Conversations items={sessions} activeKey={connection?.id || session} onActiveChange={id => open(id)} />
+        <Button className="connection-button" type="text" onClick={() => setSettings(true)}>连接设置</Button>
+      </aside>
+      <main className="chat-panel">
+        <header className="topbar">
+          <strong>{sessions.find(item => item.key === (connection?.id || session))?.label || '会话'}</strong>
+          <Space>
+            {state?.pending.length > 0 && <Tag color="blue">排队 {state.pending.length}</Tag>}
+            <Tag color={state ? 'green' : 'default'}>{state ? '已连接' : '未连接'}</Tag>
+            <Button type="text" onClick={() => setSettings(true)}>设置</Button>
+          </Space>
+        </header>
+        <section className="transcript" aria-label="对话记录">
+          <div className="chat-content">
+            {error && !settings && <Alert type="error" title={error} closable onClose={() => setError('')} />}
+            {!hasTurns && <div className="welcome">
+              <span className="welcome-mark" aria-hidden="true">✦</span>
+              <h1>今天想完成什么？</h1>
+              <p>{state ? '选择一个示例，或输入你自己的指令。' : '连接后端后，即可开始对话和执行任务。'}</p>
+              {!state && <Button type="primary" onClick={() => setSettings(true)}>连接后端</Button>}
+              <div className="suggestions">
+                {suggestions.map(([title, prompt]) => <button key={title} type="button" onClick={() => {
+                  setValue(prompt);
+                  if (!state) setSettings(true);
+                }}><strong>{title}</strong><span>{prompt}</span></button>)}
+              </div>
+            </div>}
+            {state?.history.map(turn => renderTurn(turn.instruction, turn.text, turn.tools, turn.status, turn.error, turn.thinking))}
+            {state?.current && renderTurn(state.current, state.text, state.tools, state.approval ? '等待审批' : '执行中', state.error, state.thinking)}
+            {state?.pending.map(turn => renderTurn(turn, '', [], '排队中'))}
+            <div ref={anchor} />
+          </div>
+        </section>
+        <footer className="composer">
+          {state?.approval && <section className="approval">
+            <strong>工具调用等待审批</strong>
+            <pre>{JSON.stringify(state.approval.toolCalls, null, 2)}</pre>
+            <Space><Button type="primary" onClick={() => approve(true)}>批准</Button><Button onClick={() => approve(false)}>拒绝</Button></Space>
+          </section>}
+          <div className="quick-actions" aria-label="快捷指令">
+            {suggestions.map(([label, prompt]) => <Button size="small" key={label} onClick={() => setValue(prompt)}>{label}</Button>)}
+          </div>
+          <input hidden ref={picker} type="file" multiple accept=".txt,.md,.csv,.json,.yaml,.yml,.log" onChange={addFiles} />
+          <Sender className="message-box" autoSize={{ minRows: 2, maxRows: 8 }} value={value}
+            onChange={setValue} onSubmit={submit} disabled={!state} suffix={false}
+            placeholder="输入指令，运行期间也可以继续发送"
+            footer={<>
+              {attachments.length > 0 && <div className="attachment-list">
+                {attachments.map((file, index) => <Tag key={index} closable onClose={() =>
+                  setAttachments(previous => previous.filter(item => item !== file))}>{file.name}</Tag>)}
+              </div>}
+              <div className="message-tools">
+                <div className="message-options">
+                  <Button shape="circle" aria-label="添加文本附件" title="添加文本附件" disabled={!state}
+                    onClick={() => picker.current?.click()}>＋</Button>
+                  <Popover trigger="click" title="选择 Skill" content={
+                    <Select aria-label="技能" mode="multiple" placeholder="选择 Skill" value={skills}
+                      style={{ minWidth: 220 }} options={state?.skills.map(item => ({ value: item, label: item }))} onChange={setSkills} />
+                  }><Button shape="round" disabled={!state}>Skill{skills.length ? ` · ${skills.length}` : ''}</Button></Popover>
+                  <Select aria-label="推理强度" title="仅在模型支持时调整推理强度" value={effort} disabled={!state} onChange={setEffort}
+                    options={[{value:'default',label:'推理 · 默认'},{value:'low',label:'推理 · 低'},{value:'medium',label:'推理 · 中'},{value:'high',label:'推理 · 高'}]} />
+                  <Select className="composer-model" aria-label="模型" placeholder="模型" value={model || state?.models[0]} disabled={!state}
+                    options={state?.models.map(item => ({ value: item, label: item }))} onChange={setModel} />
+                </div>
+                <div className="message-actions">
+                  {state?.paused
+                    ? <Button shape="circle" aria-label="继续队列" title="继续队列" onClick={() => action({ action: 'resume' })}>▶</Button>
+                    : state?.current && !state.approval && <Button shape="circle" aria-label="中断执行" title="中断执行"
+                      onClick={() => action({ action: 'interrupt' })}>■</Button>}
+                  <Button type="primary" shape="circle" className="send-button" aria-label="发送指令" title="发送指令"
+                    disabled={!state || !value.trim()} onClick={() => submit(value)}>↑</Button>
+                </div>
+              </div>
+            </>} />
+        </footer>
+      </main>
+    </div>
+    <Modal title="连接 Agent 服务" open={settings} onCancel={() => setSettings(false)} onOk={() => open()} okText="连接" cancelText="取消" okButtonProps={{ disabled: !token.trim() }}>
+      <div className="connection-form">
+        <label>会话 ID<Input value={session} onChange={event => setSession(event.target.value)} /></label>
+        <label>访问令牌<Input.Password value={token} onChange={event => setToken(event.target.value)} onPressEnter={() => { if (token.trim()) open(); }} /></label>
+        {error && <Alert type="error" title={error} />}
+      </div>
+    </Modal>
+  </XProvider>;
+}
+createRoot(document.getElementById('root')).render(<App />);
