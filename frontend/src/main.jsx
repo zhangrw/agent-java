@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Bubble, Conversations, Sender, XProvider } from '@ant-design/x';
-import { Alert, Button, Input, Modal, Popover, Select, Space, Tag } from 'antd';
+import { Alert, Button, Dropdown, Input, Modal, Popover, Select, Space, Tag } from 'antd';
 import { createParser } from 'eventsource-parser';
 import './style.css';
 
@@ -21,6 +21,7 @@ function App() {
   const [session, setSession] = useState(localStorage.getItem('agent-session') || 'default');
   const [connection, setConnection] = useState(null);
   const [settings, setSettings] = useState(false);
+  const [sessionAction, setSessionAction] = useState(null);
   const [sessions, setSessions] = useState(() => {
     try { return JSON.parse(localStorage.getItem('agent-sessions')) || [{ key: 'default', label: '默认会话' }]; }
     catch { return [{ key: 'default', label: '默认会话' }]; }
@@ -80,6 +81,27 @@ function App() {
   }, []);
   function newSession() {
     open(crypto.randomUUID());
+  }
+  function removeSession(id) {
+    const remaining = sessions.filter(item => item.key !== id);
+    setSessions(remaining);
+    localStorage.setItem('agent-sessions', JSON.stringify(remaining));
+    if (id !== (connection?.id || session)) return;
+    if (remaining.length && connection) {
+      open(remaining[0].key, connection.token);
+      return;
+    }
+    setConnection(null);
+    setState(null);
+    setModel(undefined);
+    setSkills([]);
+    setAttachments([]);
+    setEffort('default');
+    setValue('');
+    setError('');
+    setSession(remaining[0]?.key || '');
+    if (remaining.length) localStorage.setItem('agent-session', remaining[0].key);
+    else localStorage.removeItem('agent-session');
   }
   async function action(payload) {
     if (!connection) return;
@@ -150,7 +172,26 @@ function App() {
         <div className="brand"><span className="brand-mark" aria-hidden="true">✦</span><strong>Agent 工作台</strong></div>
         <Button block type="primary" onClick={newSession}>＋ 新会话</Button>
         <div className="side-label">最近会话</div>
-        <Conversations items={sessions} activeKey={connection?.id || session} onActiveChange={id => open(id)} />
+        <Conversations items={sessions.map(item => ({
+          ...item,
+          label: <span className="session-row">
+            <span className="session-title" title={item.label}>{item.label}</span>
+            <Dropdown trigger={['click']} menu={{
+              items: [{ key: 'rename', label: '重命名' }, { key: 'remove', label: '从列表移除', danger: true }],
+              onClick: ({ key, domEvent }) => {
+                domEvent.stopPropagation();
+                setSessionAction({ type: key, id: item.key, title: item.label, draft: item.label });
+              },
+            }}>
+              <Button type="text" size="small" className="session-menu"
+                aria-label={`管理会话 ${item.label}`} title="会话操作"
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+                }}
+                onClick={event => event.stopPropagation()}>⋯</Button>
+            </Dropdown>
+          </span>,
+        }))} activeKey={connection?.id || session} onActiveChange={id => open(id)} />
         <Button className="connection-button" type="text" onClick={() => setSettings(true)}>连接设置</Button>
       </aside>
       <main className="chat-panel">
@@ -227,6 +268,26 @@ function App() {
         </footer>
       </main>
     </div>
+    <Modal
+      title={sessionAction?.type === 'rename' ? '重命名会话' : '从历史列表移除会话'}
+      open={Boolean(sessionAction)}
+      okText={sessionAction?.type === 'rename' ? '保存' : '移除'}
+      cancelText="取消"
+      okButtonProps={{
+        danger: sessionAction?.type === 'remove',
+        disabled: sessionAction?.type === 'rename' && !sessionAction.draft.trim(),
+      }}
+      onCancel={() => setSessionAction(null)}
+      onOk={() => {
+        if (sessionAction.type === 'rename') remember(sessionAction.id, sessionAction.draft.trim(), true);
+        else removeSession(sessionAction.id);
+        setSessionAction(null);
+      }}>
+      {sessionAction?.type === 'rename'
+        ? <Input aria-label="会话名称" maxLength={80} value={sessionAction.draft}
+            onChange={event => setSessionAction({ ...sessionAction, draft: event.target.value })} />
+        : <p>将「{sessionAction?.title}」从此浏览器的列表移除。服务端会话和任务会保留。</p>}
+    </Modal>
     <Modal title="连接 Agent 服务" open={settings} onCancel={() => setSettings(false)} onOk={() => open()} okText="连接" cancelText="取消" okButtonProps={{ disabled: !token.trim() }}>
       <div className="connection-form">
         <label>会话 ID<Input value={session} onChange={event => setSession(event.target.value)} /></label>
