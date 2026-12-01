@@ -46,3 +46,7 @@ article{margin:8px 0 20px}
 .message-options .ant-select .ant-select-selector{border-radius:18px}
 .message-actions .send-button{font-size:19px}
 @media(max-width:690px){.message-tools{gap:4px}.message-options{gap:4px}.message-options .ant-select{max-width:125px}}
+.session-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.session-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.session-menu.ant-btn{flex-shrink:0;color:#64718a;font-size:18px}
+.session-menu.ant-btn:hover{color:#263858;background:#e7edfa}
