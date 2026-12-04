@@ -44,3 +44,42 @@ flowchart TD
 | CubeSandbox 适配器 | CubeSandboxProvider / CubeSandboxProperties：管理 REST、数据面路由、令牌、Connect 帧、文件接口 |
 
 厂商代码不依赖 AgentScope 类型。AgentFactory 不判断 cubesandbox/opensandbox，只向执行工厂申请后端。未来新增适配器只需实现同一 SPI、注册 Spring Bean，并在自己的 `providers.<name>` 下绑定特有参数。provider 是字符串注册键，不是写死供应商枚举。
+
+## 通用 YML 配置
+
+以下字段已实际绑定，可直接修改 `application.yml`：
+
+```yaml
+agent:
+  shell-enabled: false
+  execution:
+    mode: local                 # local | sandbox
+    command-timeout: 30s         # local/sandbox 均适用
+    max-output-bytes: 100000
+    sandbox:
+      provider: cubesandbox
+      endpoint: ${SANDBOX_ENDPOINT:http://127.0.0.1:3000}
+      api-key: ${SANDBOX_API_KEY:}
+      environment: ${SANDBOX_ENVIRONMENT:}
+      workspace-root: /workspace
+      ttl: 10m
+      request-timeout: 30s
+      max-transfer-bytes: 67108864
+      cpu: 1
+      memory-mib: 1024
+      env: {}
+      providers:
+        cubesandbox:
+          data-plane-url: ${CUBE_DATA_PLANE_URL:}
+          domain: cube.app
+          scheme: https
+          user: root
+```
+
+`endpoint`、`api-key`、`environment` 等参数属于通用协议；CubeSandbox 将 environment 映射为 templateID，将 memory-mib 映射为 memory，将 cpu 映射为 cpu。后续 OpenSandbox 适配器负责将同一语义映射到自己的 image/template 创建参数，不得让它依赖 CubeSandbox 配置。
+
+`data-plane-url` 是 CubeSandbox 路由特有参数，可包含 `{sandboxId}`、`{port}`、`{domain}`。路径路由示例：`http://your-cube-proxy/sandbox/{sandboxId}/{port}`。为空时使用 `scheme://49983-<sandboxId>.<domain>`，domain 优先采用创建响应中的值；该方式需要正确的 DNS/TLS 和代理路由。不要将 WebUI 地址误填为数据面地址。
+
+API Key 只发往管理接口；数据接口分别使用响应中的 envdAccessToken 和 trafficAccessToken。实例状态和快照描述不序列化这些令牌。
+
+本地启动不校验沙箱的 environment/endpoint，不创建实例。选择 sandbox 时会校验通用字段、厂商字段及注册的适配器，连接则延迟到实际 Agent 执行时。无适配器的 `provider: opensandbox` 会拒绝启动，不会伪装支持或回退本地。
