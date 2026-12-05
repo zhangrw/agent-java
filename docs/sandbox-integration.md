@@ -83,3 +83,18 @@ agent:
 API Key 只发往管理接口；数据接口分别使用响应中的 envdAccessToken 和 trafficAccessToken。实例状态和快照描述不序列化这些令牌。
 
 本地启动不校验沙箱的 environment/endpoint，不创建实例。选择 sandbox 时会校验通用字段、厂商字段及注册的适配器，连接则延迟到实际 Agent 执行时。无适配器的 `provider: opensandbox` 会拒绝启动，不会伪装支持或回退本地。
+
+## 生命周期与持久化
+
+1. 根据 userId / sessionId 隔离工作目录、Agent JSON 状态和快照目录。
+2. Agent 执行时通过所选适配器创建一个有正 TTL 的新沙箱。
+3. 从本地 tar 快照恢复工作文件，并投影 AGENTS.md、skills、subagents、knowledge 和 .skills-cache。
+4. Harness 的文件和命令工具通过同一个 SandboxSession 在远端执行。Skill Markdown 可由原有仓库加载，其脚本执行使用远端环境。
+5. 执行结束（包括待审批暂停）保存工作区 tar 快照，删除拥有的沙箱实例；后续审批/对话创建新实例并恢复文件。
+6. 关闭实例时取消该实例未完成的 HTTP 调用；删除失败由日志和 SSE 报告，平台 TTL 提供最终回收上限。
+
+这是一种跨厂商可移植的“文件工作区持久化”语义，不等同于 VM 内存快照。Python 内存变量、后台服务、浏览器内存状态不跨轮保留。第一期不暴露 pause/resume、clone/rollback 等供应商特有能力；后续可通过额外能力接口扩展，无需要求所有适配器实现。
+
+快照与 Agent 状态保存在 `.agent-data/<user>/<session>/` 内，快照默认最大 64 MiB。快照或清理失败即使被 SDK 生命周期层记录后吞掉，桥接层仍会在执行资源关闭时检查并返回 SSE ERROR，避免将未成功保存的任务报告为 DONE。命令和文件传输分别受命令超时、请求超时与大小限制约束。
+
+配置选项在应用启动时绑定，切换运行模式或厂商需要重启。任意本地工作文件不会自动迁移到远端；自动投影只覆盖上述上下文/Skill 目录，业务文件应通过上传或专门的制品流转提供。切换后端验证时建议使用新会话。
