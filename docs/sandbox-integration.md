@@ -98,3 +98,11 @@ API Key 只发往管理接口；数据接口分别使用响应中的 envdAccessT
 快照与 Agent 状态保存在 `.agent-data/<user>/<session>/` 内，快照默认最大 64 MiB。快照或清理失败即使被 SDK 生命周期层记录后吞掉，桥接层仍会在执行资源关闭时检查并返回 SSE ERROR，避免将未成功保存的任务报告为 DONE。命令和文件传输分别受命令超时、请求超时与大小限制约束。
 
 配置选项在应用启动时绑定，切换运行模式或厂商需要重启。任意本地工作文件不会自动迁移到远端；自动投影只覆盖上述上下文/Skill 目录，业务文件应通过上传或专门的制品流转提供。切换后端验证时建议使用新会话。
+
+## MCP 与执行边界
+
+Java Web 服务、模型调用、权限审批、会话存储仍在应用进程。CubeSandbox 承载文件系统、Shell 和 Skill 脚本；calculate/current_time 这类 Java 业务函数仍在应用进程。切换沙箱后端不是把整个 Spring Boot JVM 搬入虚拟机。
+
+本地模式支持现有 stdio、HTTP、SSE MCP。沙箱模式第一期支持远程 HTTP/SSE MCP，并明确拒绝 stdio：旧 SDK 的 stdio 默认在主机启动进程，不能悄悄绕开沙箱。若需要沙箱内 stdio，后续应实现双向通道适配，或将其作为沙箱内 MCP Gateway 的 HTTP 端点接入；不要使用宿主机进程作为降级路径。远程 MCP 服务本身由其部署环境决定隔离边界。
+
+`agent.shell-enabled` 决定是否向模型暴露 Shell 工具，与 local/sandbox 是两个独立开关。沙箱内部的文件操作和工作区初始化仍会调用远端命令，但不会在主机执行。
