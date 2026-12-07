@@ -106,3 +106,20 @@ Java Web 服务、模型调用、权限审批、会话存储仍在应用进程�
 本地模式支持现有 stdio、HTTP、SSE MCP。沙箱模式第一期支持远程 HTTP/SSE MCP，并明确拒绝 stdio：旧 SDK 的 stdio 默认在主机启动进程，不能悄悄绕开沙箱。若需要沙箱内 stdio，后续应实现双向通道适配，或将其作为沙箱内 MCP Gateway 的 HTTP 端点接入；不要使用宿主机进程作为降级路径。远程 MCP 服务本身由其部署环境决定隔离边界。
 
 `agent.shell-enabled` 决定是否向模型暴露 Shell 工具，与 local/sandbox 是两个独立开关。沙箱内部的文件操作和工作区初始化仍会调用远端命令，但不会在主机执行。
+
+## 配置迁移
+
+推荐主配置：
+
+```yaml
+agent:
+  tools:
+    mcp-servers:
+      remote:
+        transport: http
+        url: ${MCP_URL:http://127.0.0.1:3001/mcp}
+        timeout: 30s
+        enable-tools: [read_file]
+```
+
+兼容入口：`AGENT_TOOLS_CONFIG=config/tools.example.yml` 或指向旧 JSON。外部文件使用 SDK 根键 `mcpServers` / `enableTools`，时长推荐 ISO-8601（如 PT30S）；主 YML 使用 Spring Boot 风格并支持 30s。外部文件整体替代主配置的 tools，不做隐式合并；文件不存在报错。主 YML 支持 Spring 环境变量、Profile 和启动期绑定，外部文件只按 SDK 格式读取，不解析 `${...}`。
