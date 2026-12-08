@@ -123,3 +123,13 @@ agent:
 ```
 
 兼容入口：`AGENT_TOOLS_CONFIG=config/tools.example.yml` 或指向旧 JSON。外部文件使用 SDK 根键 `mcpServers` / `enableTools`，时长推荐 ISO-8601（如 PT30S）；主 YML 使用 Spring Boot 风格并支持 30s。外部文件整体替代主配置的 tools，不做隐式合并；文件不存在报错。主 YML 支持 Spring 环境变量、Profile 和启动期绑定，外部文件只按 SDK 格式读取，不解析 `${...}`。
+
+## 扩展 OpenSandbox
+
+OpenSandbox 已提供 JVM SDK，但本期没有引入或声称完成 OpenSandbox 实现。参考 [官方 JVM SDK](https://open-sandbox.ai/sdks/kotlin)。后续步骤：
+
+1. 新增 execution/opensandbox 包，实现 SandboxProvider，id 返回 opensandbox。
+2. 用其官方 SDK 适配创建、命令结果、文件上传下载和销毁；通用层保持无供应商 SDK 类型。
+3. 特有参数绑定到 `agent.execution.sandbox.providers.opensandbox`，不修改 CubeSandbox 适配器。
+4. 注册 Bean，配置 provider=opensandbox，并运行相同的 SPI 契约与 Harness 测试。
+5. 若要支持内存快照、暂停恢复，增加可选能力接口及明确的能力校验，避免用空实现假装支持。
