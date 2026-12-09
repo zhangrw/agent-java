@@ -133,3 +133,9 @@ OpenSandbox 已提供 JVM SDK，但本期没有引入或声称完成 OpenSandbox
 3. 特有参数绑定到 `agent.execution.sandbox.providers.opensandbox`，不修改 CubeSandbox 适配器。
 4. 注册 Bean，配置 provider=opensandbox，并运行相同的 SPI 契约与 Harness 测试。
 5. 若要支持内存快照、暂停恢复，增加可选能力接口及明确的能力校验，避免用空实现假装支持。
+
+## 验证与部署边界
+
+测试覆盖原有本地 Harness、stdio MCP、YAML/JSON 配置兼容、YML 绑定、未知厂商/非法配置、真实 Java Cube HTTP 适配器、Connect 帧、输出限制、二进制文件、工作区投影、快照恢复、审批后远端 Shell 执行、失败清理和 SSE 错误传播。
+
+Cube 测试使用协议兼容本地桩，未实际部署或连接 KVM/CubeSandbox 集群。上线前需要用目标版本的 CubeAPI、CubeProxy、envd 和预构建模板做真实环境验证。当前会话并发锁和状态目录仍为单进程/本机；多副本需补共享存储与分布式锁。
