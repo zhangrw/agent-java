@@ -60,3 +60,42 @@ npm --prefix frontend run dev
 Open [localhost:5173](http://localhost:5173), click **连接后端** (Connect backend), and enter the access token. The UI and SSE connection can be previewed without a model key. Running an agent requires valid model credentials. Backend health is available at [localhost:8080/actuator/health](http://localhost:8080/actuator/health).
 
 The repository's `mvnw` script uses a locally installed Maven. The application reads environment variables from the process environment. See [.env.example](.env.example) for examples.
+
+## Configuration
+
+Spring Boot loads [application.yml](src/main/resources/application.yml). Use environment variables for credentials and deployment-specific values.
+
+| Setting | Purpose |
+| --- | --- |
+| `AGENT_API_KEY`, `AGENT_BASE_URL` | OpenAI-compatible provider credentials and endpoint |
+| `AGENT_MODEL`, `AGENT_SELECTABLE_MODELS` | Default model and comma-separated alternatives on that endpoint |
+| `AGENT_ACCESS_TOKEN` | Bearer token for API access |
+| `AGENT_SKILLS_DIR` | External Skill directory, defaults to `config/skills` |
+| `AGENT_EXECUTION_MODE` | `local` by default or `sandbox` |
+| `AGENT_SHELL_ENABLED` | Expose the shell tool to the Agent. Defaults to false |
+| `AGENT_BACKEND_URL` | Vite proxy target. Defaults to `http://127.0.0.1:8080` |
+
+Store Skills as `config/skills/<name>/SKILL.md` with YAML front matter containing `name` and `description`. Configure MCP under `agent.tools.mcp-servers` or point `AGENT_TOOLS_CONFIG` to an external YAML or legacy JSON file. Local mode supports stdio, Streamable HTTP, and SSE. Sandbox mode supports remote HTTP and SSE.
+
+To use CubeSandbox, deploy CubeAPI and CubeProxy and prepare a template. Set `AGENT_EXECUTION_MODE=sandbox`, `SANDBOX_ENDPOINT`, `SANDBOX_ENVIRONMENT`, and the deployment's API key and data-plane route as needed. See the [sandbox profile](config/application-sandbox.yml) and [integration guide](docs/sandbox-integration.md). The Agent remains in Spring Boot while the selected backend runs workspace and command operations.
+
+## SSE API
+
+Send a JSON action to `POST /api/workbench/{user}/{session}` with a Bearer token. The endpoint emits `state` events containing JSON. The frontend maintains a `watch` connection and sends commands as separate requests to the same endpoint.
+
+| Action | Payload or effect |
+| --- | --- |
+| `watch` | Subscribe to the catalog, queue, replies, and approval state |
+| `send` | Supply `message`, `model`, and optionally `skills`, `effort`, and `attachments` |
+| `interrupt` | Cancel current execution and pause the queue |
+| `resume` | Process the remaining queued instructions |
+| `approve` | Supply `approval.replyId` and `approval.decisions`, keyed by tool call ID |
+
+```bash
+curl -N http://127.0.0.1:8080/api/workbench/demo/example \
+  -H "Authorization: Bearer $AGENT_ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"send","message":"Calculate 128 × 36 using a tool","model":"gpt-4.1-mini"}'
+```
+
+Direct Harness clients can use the existing `/api/users/{userId}/sessions/{sessionId}` routes for chat, status, approval, and cancellation. See the [direct API examples](README.zh-CN.md#直接调用-harness-的-sse-api).
