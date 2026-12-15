@@ -99,3 +99,56 @@ curl -N http://127.0.0.1:8080/api/workbench/demo/example \
 ```
 
 Direct Harness clients can use the existing `/api/users/{userId}/sessions/{sessionId}` routes for chat, status, approval, and cancellation. See the [direct API examples](README.zh-CN.md#直接调用-harness-的-sse-api).
+
+## Build and deployment
+
+```bash
+./mvnw -B -ntp verify
+npm --prefix frontend ci
+npm --prefix frontend run build
+java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar
+```
+
+Serve `frontend/dist` and proxy same-origin `/api` requests to the backend. Disable SSE buffering at the proxy and allow long-lived connections. Automated checks cover Harness execution, MCP, workbench queueing, and a protocol-compatible CubeSandbox fixture.
+
+## Repository layout and current boundaries
+
+| Path | Contents |
+| --- | --- |
+| `frontend/` | React workbench and Vite configuration |
+| `src/main/java/com/example/agentweb/` | APIs, queue, Harness, execution adapters |
+| `src/main/resources/` | App configuration, bundled Skills, workspace templates |
+| `src/test/` | Harness, MCP, queue, and sandbox integration tests |
+| `config/` | MCP examples and sandbox profile |
+| `docs/` | Integration guide and screenshots |
+
+The workbench keeps up to 32 queued instructions and 50 recent completed entries per session in memory. A backend restart clears this workbench state. Harness conversation state and workspaces use their configured persistence. The current access model uses a shared token and is suited to local development. CubeSandbox has been tested against a protocol fixture. Live cluster validation, durable queues, user-level authorization, and OpenSandbox are tracked in the [roadmap](ROADMAP.md).
+
+## Project roadmap
+
+[Standalone roadmap](ROADMAP.md)
+
+### Implemented
+
+| Area | Current capabilities |
+| --- | --- |
+| Workbench | Conversation switching and renaming, removal from the browser list, prompt shortcuts, text attachments, model and Skill selection |
+| Execution | Per-session queue, SSE state updates, execution after browser disconnect, interruption, queue resume, and tool approvals |
+| Harness | Conversation state, workspace, memory, context compaction, planning, and subagents |
+| Tools | Java tools, MCP, and bundled or external Skills |
+| Sandbox | Local and CubeSandbox backends, separate provider adapters, workspace snapshots, and runtime cleanup |
+| Verification | Maven integration tests, model and MCP fixtures, a CubeSandbox protocol fixture, and a frontend production build |
+
+### Planned
+
+| Priority | Work | Acceptance criteria |
+| --- | --- | --- |
+| P0 | Durable queues and run history | Recover queued tasks and approvals after restart. Allow clients to resume the event stream from a cursor. |
+| P0 | User and session authorization | Scope session reads, writes, approvals, and file access to an authenticated user. |
+| P0 | Live CubeSandbox validation | Verify commands, files, deadlines, snapshots, and cleanup against a real cluster. |
+| P1 | Recoverable runs and multi-instance execution | Define checkpoints for resumable tasks and verify scheduling and failure recovery across instances. |
+| P1 | Model provider configuration | Configure endpoints, credentials, and capabilities per model. Show reasoning controls where supported. |
+| P1 | Attachments and artifacts | Add independent storage, downloads, and workspace delivery with size and authorization checks. |
+| P1 | Browser regression tests | Cover sending, reconnecting, model switching, session menus, approvals, and mobile layouts. |
+| P2 | OpenSandbox adapter | Implement the shared provider interface and pass lifecycle, command, file, and cleanup contract tests. |
+| P2 | Observability | Record task duration, tool failures, SSE reconnects, and sandbox cleanup outcomes. |
