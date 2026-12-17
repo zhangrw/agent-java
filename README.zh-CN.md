@@ -60,3 +60,68 @@ npm --prefix frontend run dev
 打开 [http://localhost:5173](http://localhost:5173)，点击「连接后端」，填入与后端一致的访问令牌。健康检查位于 [http://127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health)。没有模型 API Key 也能打开页面、连接 SSE 和查看配置，执行模型任务需要有效凭据。
 
 `mvnw` 使用本机 Maven 和项目 settings。请先通过 `java -version` 和 `mvn -v` 确认 JDK 25 和 Maven。项目不会自动加载 `.env`，变量需由 Shell 或部署环境提供。
+
+## 配置入口
+
+主配置见 [application.yml](src/main/resources/application.yml)，环境变量模板见 [.env.example](.env.example)。
+
+| 配置 | 说明 |
+| --- | --- |
+| `AGENT_API_KEY`、`AGENT_BASE_URL` | OpenAI 兼容模型凭据和 API 地址 |
+| `AGENT_MODEL`、`AGENT_SELECTABLE_MODELS` | 默认模型及额外可选模型，额外列表用逗号分隔 |
+| `AGENT_ACCESS_TOKEN` | 工作台 API 的 Bearer Token |
+| `AGENT_SKILLS_DIR` | 外部 Skill 目录，默认 `config/skills` |
+| `AGENT_EXECUTION_MODE` | `local` 或 `sandbox`，默认本地 |
+| `AGENT_SHELL_ENABLED` | 是否向 Agent 暴露 Shell 工具，默认关闭 |
+| `AGENT_BACKEND_URL` | Vite 代理目标，默认 `http://127.0.0.1:8080` |
+
+## 构建与部署
+
+```bash
+./mvnw -B -ntp verify
+npm --prefix frontend ci
+npm --prefix frontend run build
+java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar
+```
+
+前端产物为 `frontend/dist`。部署静态站点，并将同源 `/api` 转发到后端。反向代理应关闭 SSE 响应缓冲，允许长连接。验证覆盖本地 Harness、工具调用、会话恢复、MCP、沙箱协议桩及工作台连续排队。
+
+## 目录
+
+| 路径 | 内容 |
+| --- | --- |
+| `frontend/` | 独立工作台、Vite 配置及依赖锁文件 |
+| `src/main/java/com/example/agentweb/` | API、会话队列、Harness 与执行适配器 |
+| `src/main/resources/` | 应用配置、内置 Skill 和工作区模板 |
+| `src/test/` | 模型与 MCP 测试桩、Harness 和沙箱集成验证 |
+| `config/` | MCP 示例和沙箱 Profile |
+| `docs/` | 架构、扩展说明与实拍截图 |
+
+## 项目路线图
+
+[独立路线图](ROADMAP.zh-CN.md)
+
+### 已实现
+
+| 模块 | 当前能力 |
+| --- | --- |
+| 工作台 | 多会话切换、重命名、列表移除、快捷指令、文本附件、模型与 Skill 选择 |
+| 执行 | 会话内串行队列、断线后继续运行、SSE 状态同步、中断、恢复队列和工具审批 |
+| Harness | 会话状态、工作区、记忆、上下文压缩、规划与子 Agent |
+| 工具 | Java 工具、MCP、内置及外部 Skill。沙箱模式支持远程 HTTP/SSE MCP |
+| 沙箱 | 本地与 CubeSandbox 模式、独立适配器、文件快照和运行资源清理 |
+| 验证 | Maven 集成测试、模型与 MCP 测试桩、CubeSandbox 协议桩和前端生产构建 |
+
+### 待补全
+
+| 优先级 | 工作项 | 完成标准 |
+| --- | --- | --- |
+| P0 | 队列和执行记录持久化 | 服务重启后恢复待执行任务与审批，客户端可以按游标恢复事件 |
+| P0 | 用户身份与会话授权 | 用户身份关联会话，读写、审批和文件访问受授权约束 |
+| P0 | CubeSandbox 真实环境联调 | 用目标集群验证命令、文件、超时、快照恢复和资源清理 |
+| P1 | 完善执行恢复与多实例支持 | 对中断任务定义可恢复检查点，验证队列并发控制和故障行为 |
+| P1 | 模型供应商配置 | 按模型配置端点、凭据和能力，前端根据能力展示推理选项 |
+| P1 | 附件与制品 | 支持独立文件存储、下载和工作区投递，并校验大小和访问权限 |
+| P1 | 浏览器回归测试 | 覆盖发送、重连、模型切换、会话菜单、审批与移动端 |
+| P2 | OpenSandbox 适配器 | 复用通用接口，通过生命周期、命令、文件和清理契约测试 |
+| P2 | 运维与观测 | 记录任务耗时、工具失败、SSE 重连和沙箱回收情况 |
