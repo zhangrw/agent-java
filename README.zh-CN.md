@@ -97,6 +97,47 @@ java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar
 | `config/` | MCP 示例和沙箱 Profile |
 | `docs/` | 架构、扩展说明与实拍截图 |
 
+## 工作台 SSE 接口
+
+`POST /api/workbench/{user}/{session}`，请求携带 Bearer Token，响应为 `text/event-stream`。客户端订阅 `state` 事件并渲染 JSON 状态，命令请求读取首条状态后可关闭，独立的 `watch` 连接继续接收状态。
+
+| action | 用途 |
+| --- | --- |
+| `watch` | 订阅会话状态，包括模型、Skill、队列和审批 |
+| `send` | 提交 `message`、`model`，可带 `skills`、`effort`、`attachments` |
+| `interrupt` | 取消当前执行并暂停会话队列 |
+| `resume` | 继续处理剩余指令 |
+| `approve` | 提交 `approval.replyId` 和按工具调用 ID 映射的 `decisions` |
+
+```bash
+curl -N http://127.0.0.1:8080/api/workbench/demo/example \
+  -H "Authorization: Bearer $AGENT_ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"send","message":"用工具计算 128 × 36","model":"gpt-4.1-mini","skills":[]}'
+```
+
+队列每会话最多 32 条待执行指令，工作台保留最近 50 条完成记录，均存于后端进程内。重连能获取当前快照，后端重启会清空这部分数据。Harness 会话及工作区按各自存储规则持久化。以下是供直接调用 Harness 的接口。
+
+## 直接调用 Harness 的 SSE API
+
+```bash
+curl -N http://127.0.0.1:8080/api/users/demo/sessions/session-1/chat \
+  -H "Authorization: Bearer $AGENT_ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"计算128乘36，并查询上海当前时间","plan":false}'
+```
+
+| 方法 | 路径（前缀 `/api/users/{userId}/sessions/{sessionId}`） | 用途 |
+| --- | --- | --- |
+| POST | `/chat` | 启动 Agent 并流式返回事件 |
+| GET | 空路径 | 查询运行状态、恢复待审批请求 |
+| POST | `/approvals` | 提交工具审批并继续执行，返回 SSE |
+| DELETE | `/run` | 取消当前执行 |
+
+事件名使用 SDK 原始 `AgentEventType`，例如 `TEXT_BLOCK_DELTA`、`TOOL_CALL_START`、`TOOL_RESULT_END`、`REQUIRE_USER_CONFIRM`。数据为 Jackson 2 序列化的 SDK 事件 JSON，避免 Spring Boot 4 默认 Jackson 3 与 SDK Jackson 2 注解兼容问题。应用额外发送 `DONE` / `ERROR`；SSE id 只在一次请求内递增，不支持 Last-Event-ID 重放。错误发生在流开始后，通过 ERROR 事件通知；开始前的无凭据/会话冲突等返回 HTTP 错误。
+
+客户端断开会取消本次执行。需要继续运行的后台任务应另接持久化任务队列；本项目是请求生命周期的流式执行服务。当前超时为连续 5 分钟没有事件，同一进程同一用户/会话只允许一个执行，冲突返回 409；不同会话并行。
+
 ## 项目路线图
 
 [独立路线图](ROADMAP.zh-CN.md)
