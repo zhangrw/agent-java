@@ -138,6 +138,42 @@ curl -N http://127.0.0.1:8080/api/users/demo/sessions/session-1/chat \
 
 客户端断开会取消本次执行。需要继续运行的后台任务应另接持久化任务队列；本项目是请求生命周期的流式执行服务。当前超时为连续 5 分钟没有事件，同一进程同一用户/会话只允许一个执行，冲突返回 409；不同会话并行。
 
+## Harness 能力
+
+入口为真实 `HarnessAgent`，并非仅包装 ReActAgent。启用或保留 SDK 的工作区上下文、显式会话 JSON 状态持久化、transcript、长期记忆工具及 hooks、默认上下文压缩及工具结果淘汰、规划模式、任务清单、动态 Skill 和子 Agent 管理。内置 `calculate` 和 `current_time` 通过 `@Tool` 注册并可自动执行。其他工具按 SDK 权限检查进入审批或执行，不使用 BYPASS。
+
+每次请求创建并最终关闭 HarnessAgent，释放 MCP 客户端等资源；用户与会话 ID 必须匹配 `[a-zA-Z0-9_-]{1,64}`。工作区按用户/会话分目录放在 `.agent-data/`，保持稳定 agentId，重启后可恢复上下文。模板 `AGENTS.md`、`subagents/researcher.md` 首次使用时复制到会话工作区，已有文件不会覆盖。
+
+执行后端由 `agent.execution.mode` 选择：`local`（默认）使用 LocalFilesystemSpec；`sandbox` 通过独立厂商适配器接入 SandboxFilesystemSpec，本期支持腾讯 CubeSandbox。Shell 工具仍由 `AGENT_SHELL_ENABLED` 单独控制，默认关闭。
+
+主配置一直是 Spring Boot 的 `src/main/resources/application.yml`。现在 MCP 也可直接配置在 `agent.tools.mcp-servers` 下；旧的外部 `tools.json` 保留兼容，不再作为默认配置来源。完整架构、配置、生命周期及后续 OpenSandbox 扩展方法见 [沙箱集成方案](docs/sandbox-integration.md)。
+
+选择沙箱模式：
+
+```bash
+export AGENT_EXECUTION_MODE=sandbox
+export AGENT_SHELL_ENABLED=true
+export SANDBOX_ENDPOINT='http://your-cube-api:3000'
+export SANDBOX_API_KEY='你的管理 API Key'
+export SANDBOX_ENVIRONMENT='已创建的模板 ID'
+export CUBE_DATA_PLANE_URL='http://your-cube-proxy/sandbox/{sandboxId}/{port}'
+./mvnw spring-boot:run
+```
+
+CubeSandbox 服务和模板需先部署；应用不会自动安装沙箱基础设施。Java Web 服务和模型调用仍在应用进程运行，沙箱承载文件、命令与 Skill 脚本执行。每轮创建独立运行实例，结束时保存工作区 tar 快照并删除实例，下一轮恢复文件；本期不保留虚拟机内存状态。模式切换需重启应用。
+
+本地模式不要求任何沙箱服务或凭据。沙箱模式的配置、连接、快照或清理失败不会回退到宿主机执行。
+
+## 工具审批
+
+收到 REQUIRE_USER_CONFIRM 后，前端显示待审批工具。也可 GET 会话状态读取 `pending`，重启后仍可读取审批请求。提交所有待审批工具的 ID 和决策：
+
+```json
+{"replyId":"从事件取得","decisions":{"tool-call-id":true}}
+```
+
+POST 到 `/approvals`，true 批准、false 拒绝。工具参数来自服务端保存的请求，不接受客户端替换。replyId 过期返回 409；工具 ID 不全或多余返回 400。普通 chat 不会绕过待审批调用。
+
 ## 项目路线图
 
 [独立路线图](ROADMAP.zh-CN.md)
