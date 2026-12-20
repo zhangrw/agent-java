@@ -174,6 +174,36 @@ CubeSandbox 服务和模板需先部署；应用不会自动安装沙箱基础�
 
 POST 到 `/approvals`，true 批准、false 拒绝。工具参数来自服务端保存的请求，不接受客户端替换。replyId 过期返回 409；工具 ID 不全或多余返回 400。普通 chat 不会绕过待审批调用。
 
+## MCP
+
+推荐在 `application.yml` 中使用 Spring Boot 配置：
+
+```yaml
+agent:
+  tools:
+    allow: []
+    deny: []
+    mcp-servers:
+      remote:
+        transport: http
+        url: http://127.0.0.1:3001/mcp
+        timeout: 30s
+```
+
+也可通过 `AGENT_TOOLS_CONFIG=config/tools.example.yml` 指定外部 SDK 格式 YAML，或继续指向原 `config/tools.json`。外部文件整体覆盖 `agent.tools`，不会合并；显式配置的文件不存在会报错。外部 SDK 文件的根键为 `mcpServers`，Spring Boot 主配置键为 `agent.tools.mcp-servers`。主 YML 变更需重启；外部文件在新执行时重新读取。
+
+本地模式支持 `stdio`、`sse`、`http`（Streamable HTTP）。沙箱模式本期支持远程 HTTP/SSE MCP，并拒绝 stdio，防止在应用主机意外启动工具进程。未来可单独实现沙箱内 stdio 通道或对接沙箱 MCP Gateway。配置的服务连接失败会使本次执行报错；`enable-tools`（外部 SDK 文件为 `enableTools`）可限制导入工具。真实凭据用环境变量或受保护的外部配置提供。
+
+## Skill 与子 Agent
+
+内置 `src/main/resources/skills/report-assistant/SKILL.md`，通过 ClasspathSkillRepository 加载，打包后仍可用。外部目录默认为 `config/skills`，支持以下结构：
+
+```text
+config/skills/<skill-name>/SKILL.md
+```
+
+Skill 必须包含 YAML front matter 的 name、description。请求中提示“使用报告助手生成报告”可触发按需 load_skill_through_path。FileSystemSkillRepository 在新请求重建，新增 Skill 无需重启。会话工作区自身的 skills 由 Harness 默认仓库管理。子 Agent 示例位于 `src/main/resources/agent-workspace/subagents/researcher.md`，遵循 SDK 的声明式加载规则。
+
 ## 项目路线图
 
 [独立路线图](ROADMAP.zh-CN.md)
