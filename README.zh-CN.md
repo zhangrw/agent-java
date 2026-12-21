@@ -204,6 +204,14 @@ config/skills/<skill-name>/SKILL.md
 
 Skill 必须包含 YAML front matter 的 name、description。请求中提示“使用报告助手生成报告”可触发按需 load_skill_through_path。FileSystemSkillRepository 在新请求重建，新增 Skill 无需重启。会话工作区自身的 skills 由 Harness 默认仓库管理。子 Agent 示例位于 `src/main/resources/agent-workspace/subagents/researcher.md`，遵循 SDK 的声明式加载规则。
 
+## 配置与运行边界
+
+配置见 application.yml / .env.example。默认仅监听 127.0.0.1；默认令牌 local-dev-token 仅用于本地开发。当前使用共享 Bearer Token，持有者可访问路径中任意用户会话；对外提供多用户服务时需将 userId 绑定到实际认证身份，并接入会话授权。多副本部署还需外部会话锁和共享存储。
+
+健康检查：`GET /actuator/health`。打包后运行：`java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar`。
+
+测试使用本地 OpenAI SSE stub 驱动真实 Harness/工具调用，不需要付费模型 Key。验证工具闭环、跨实例历史恢复、会话隔离、SSE 顺序、并发冲突、取消执行与资源释放；真实云模型与用户自有 MCP 服务需配置后验证。沙箱测试使用 CubeSandbox v0.9.1 协议兼容的本地控制面/envd 桩，覆盖真实 Java HTTP 适配器和 Harness 闭环；尚未连接用户实际的 KVM/CubeSandbox 集群。
+
 ## 项目路线图
 
 [独立路线图](ROADMAP.zh-CN.md)
