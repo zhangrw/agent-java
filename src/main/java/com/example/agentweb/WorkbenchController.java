@@ -40,7 +40,12 @@ public class WorkbenchController {
 
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     Flux<ServerSentEvent<String>> stream(@PathVariable String user, @PathVariable String session, @RequestBody Action action) {
-        var key = new SessionKey(user, session);
+        final SessionKey key;
+        try {
+            key = new SessionKey(user, session);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
         return Flux.defer(() -> {
             var skills = discoverSkills();
             var queue = sessions.computeIfAbsent(key, QueueState::new);
@@ -97,7 +102,8 @@ public class WorkbenchController {
                 case "send" -> {
                     var selected = action.skills() == null ? List.<String>of() : action.skills();
                     if (action.message() == null || action.message().isBlank() || action.message().length() > 32000
-                            || !models.contains(action.model()) || !availableSkills.containsAll(selected))
+                            || action.model() == null || !models.contains(action.model())
+                            || selected.stream().anyMatch(skill -> skill == null || !availableSkills.contains(skill)))
                         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid instruction, model or skill");
                     if (pending.size() >= 32) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Session queue is full");
                     String effort = action.effort();
