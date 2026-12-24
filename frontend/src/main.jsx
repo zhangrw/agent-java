@@ -20,6 +20,7 @@ function App() {
   const [token, setToken] = useState(sessionStorage.getItem('agent-token') || '');
   const [session, setSession] = useState(localStorage.getItem('agent-session') || 'default');
   const [connection, setConnection] = useState(null);
+  const activeConnection = useRef(null);
   const [settings, setSettings] = useState(false);
   const [sessionAction, setSessionAction] = useState(null);
   const [sessions, setSessions] = useState(() => {
@@ -43,10 +44,13 @@ function App() {
     async function watch() {
       try {
         await connect(connection.path, connection.token, { action: 'watch' }, controller.signal, result => {
+          if (activeConnection.current !== connection) return;
           setState(result);
         });
       } catch (failure) {
-        if (!controller.signal.aborted) setError(failure.message);
+        if (!controller.signal.aborted && activeConnection.current === connection) {
+          setError(failure.message);
+        }
       }
       if (!controller.signal.aborted) timer = setTimeout(watch, 1500);
     }
@@ -73,7 +77,9 @@ function App() {
     remember(id);
     setSession(id); setSettings(false); setError('');
     setState(null); setModel(undefined); setSkills([]); setAttachments([]); setEffort('default'); setValue('');
-    setConnection({ id, token: accessToken, path: '/api/workbench/demo/' + encodeURIComponent(id) });
+    const next = { id, token: accessToken, path: '/api/workbench/demo/' + encodeURIComponent(id) };
+    activeConnection.current = next;
+    setConnection(next);
   }
   useEffect(() => {
     const saved = sessionStorage.getItem('agent-token');
@@ -91,6 +97,7 @@ function App() {
       open(remaining[0].key, connection.token);
       return;
     }
+    activeConnection.current = null;
     setConnection(null);
     setState(null);
     setModel(undefined);
@@ -108,8 +115,9 @@ function App() {
     const controller = new AbortController();
     try {
       await connect(connection.path, connection.token, payload, controller.signal, () => controller.abort());
-      return true;
+      return activeConnection.current === connection;
     } catch (failure) {
+      if (activeConnection.current !== connection) return false;
       if (controller.signal.aborted) return true;
       setError(failure.message);
     }
