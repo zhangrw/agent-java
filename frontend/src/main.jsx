@@ -21,6 +21,7 @@ function App() {
   const [session, setSession] = useState(localStorage.getItem('agent-session') || 'default');
   const [connection, setConnection] = useState(null);
   const activeConnection = useRef(null);
+  const [connectionError, setConnectionError] = useState('');
   const [settings, setSettings] = useState(false);
   const [sessionAction, setSessionAction] = useState(null);
   const [sessions, setSessions] = useState(() => {
@@ -46,10 +47,14 @@ function App() {
         await connect(connection.path, connection.token, { action: 'watch' }, controller.signal, result => {
           if (activeConnection.current !== connection) return;
           setState(result);
+          setConnectionError('');
         });
+        if (!controller.signal.aborted && activeConnection.current === connection) {
+          setConnectionError('连接已断开，正在重连。');
+        }
       } catch (failure) {
         if (!controller.signal.aborted && activeConnection.current === connection) {
-          setError(failure.message);
+          setConnectionError(failure.message);
         }
       }
       if (!controller.signal.aborted) timer = setTimeout(watch, 1500);
@@ -77,6 +82,7 @@ function App() {
     remember(id);
     setSession(id); setSettings(false); setError('');
     setState(null); setModel(undefined); setSkills([]); setAttachments([]); setEffort('default'); setValue('');
+    setConnectionError('');
     const next = { id, token: accessToken, path: '/api/workbench/demo/' + encodeURIComponent(id) };
     activeConnection.current = next;
     setConnection(next);
@@ -99,6 +105,7 @@ function App() {
     }
     activeConnection.current = null;
     setConnection(null);
+    setConnectionError('');
     setState(null);
     setModel(undefined);
     setSkills([]);
@@ -207,13 +214,16 @@ function App() {
           <strong>{sessions.find(item => item.key === (connection?.id || session))?.label || '会话'}</strong>
           <Space>
             {state?.pending.length > 0 && <Tag color="blue">排队 {state.pending.length}</Tag>}
-            <Tag color={state ? 'green' : 'default'}>{state ? '已连接' : '未连接'}</Tag>
+            <Tag color={connectionError ? 'orange' : state ? 'green' : 'default'}>
+              {connectionError ? '正在重连' : state ? '已连接' : '未连接'}
+            </Tag>
             <Button type="text" onClick={() => setSettings(true)}>设置</Button>
           </Space>
         </header>
         <section className="transcript" aria-label="对话记录">
           <div className="chat-content">
             {error && !settings && <Alert type="error" title={error} closable onClose={() => setError('')} />}
+            {connectionError && !settings && <Alert type="warning" title={connectionError} />}
             {!hasTurns && <div className="welcome">
               <span className="welcome-mark" aria-hidden="true">✦</span>
               <h1>今天想完成什么？</h1>
