@@ -1,9 +1,16 @@
+# Java and frontend build output
 target/
-.idea/
-.vscode/
-.env
-.agent-data/
-*.log
-
 frontend/node_modules/
 frontend/dist/
+
+# Local editor files
+.idea/
+.vscode/
+.DS_Store
+
+# Local configuration and runtime data
+.env
+.env.*
+!.env.example
+.agent-data/
+*.log
