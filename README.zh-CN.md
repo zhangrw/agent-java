@@ -1,9 +1,10 @@
 # AgentScope Harness Web
 
 [English](README.md) · 简体中文
-一个前后端分离的 Agent 工作台。浏览器负责会话、指令和执行状态展示，Spring Boot 后端负责模型调用、任务排队、工具审批、Skill 加载与本地或沙箱执行。
 
-**当前可用** · 连续发送指令、SSE 实时反馈、按指令选择模型和 Skill、文本附件、工具审批、会话中断与队列继续、CubeSandbox 可选执行后端。
+基于 AgentScope Harness 的 Java 和 React 智能体工作台。可以在浏览器里按会话排队发送指令，通过 SSE 实时查看回复和工具执行，并审批待执行的工具调用。Spring Boot 后端支持按指令选择模型和 Skill、接入 MCP 工具，以及在本地或 CubeSandbox 中执行任务。
+
+[![GitHub Star 数](https://img.shields.io/github/stars/zhangrw/agent-java?style=flat&label=Stars)](https://github.com/zhangrw/agent-java/stargazers)
 
 [路线图](ROADMAP.zh-CN.md) · [沙箱集成与适配器扩展](docs/sandbox-integration.md)
 
@@ -240,3 +241,7 @@ Skill 必须包含 YAML front matter 的 name、description。请求中提示“
 | P1 | 浏览器回归测试 | 覆盖发送、重连、模型切换、会话菜单、审批与移动端 |
 | P2 | OpenSandbox 适配器 | 复用通用接口，通过生命周期、命令、文件和清理契约测试 |
 | P2 | 运维与观测 | 记录任务耗时、工具失败、SSE 重连和沙箱回收情况 |
+
+## Star 增长曲线
+
+[![GitHub Star 累计增长曲线](https://api.star-history.com/svg?repos=zhangrw/agent-java&type=Date)](https://www.star-history.com/#zhangrw/agent-java&Date)

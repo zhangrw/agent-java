@@ -2,7 +2,9 @@
 
 English · [简体中文](README.zh-CN.md)
 
-A web workbench for running and supervising agents. The React frontend manages conversations and renders live execution updates. The Spring Boot backend runs AgentScope Harness, queues instructions, calls models and tools, and manages workspaces.
+A Java and React workbench for running and supervising AI agents with AgentScope Harness. Queue instructions per conversation, stream replies and tool activity over SSE, and approve tool calls from the browser. The Spring Boot backend supports configurable models, Skills, MCP tools, and local or CubeSandbox execution.
+
+[![GitHub stars](https://img.shields.io/github/stars/zhangrw/agent-java?style=flat&label=Stars)](https://github.com/zhangrw/agent-java/stargazers)
 
 [Roadmap](#project-roadmap) · [Sandbox integration guide (Chinese)](docs/sandbox-integration.md)
 
@@ -152,3 +154,7 @@ The workbench keeps up to 32 queued instructions and 50 recent completed entries
 | P1 | Browser regression tests | Cover sending, reconnecting, model switching, session menus, approvals, and mobile layouts. |
 | P2 | OpenSandbox adapter | Implement the shared provider interface and pass lifecycle, command, file, and cleanup contract tests. |
 | P2 | Observability | Record task duration, tool failures, SSE reconnects, and sandbox cleanup outcomes. |
+
+## Star history
+
+[![Cumulative GitHub stars over time](https://api.star-history.com/svg?repos=zhangrw/agent-java&type=Date)](https://www.star-history.com/#zhangrw/agent-java&Date)
