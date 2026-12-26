@@ -172,7 +172,8 @@ function App() {
         <summary>{status === '执行中' && !text ? '模型正在思考' : '模型思考'}</summary>
         <div>{thinking}</div>
       </details>}
-      {(text || failure) && <Bubble content={<div className="answer">{text || failure}</div>} />}
+      {text && <Bubble content={<div className="answer">{text}</div>} />}
+      {failure && <Alert type="error" title={failure} />}
     </article>;
   }
   const hasTurns = Boolean(state?.history.length || state?.current || state?.pending.length);
