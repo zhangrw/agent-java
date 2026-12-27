@@ -6,7 +6,7 @@ A Java and React workbench for running and supervising AI agents with AgentScope
 
 [![GitHub stars](https://img.shields.io/github/stars/zhangrw/agent-java?style=flat&label=Stars)](https://github.com/zhangrw/agent-java/stargazers)
 
-[Roadmap](#project-roadmap) · [Sandbox integration guide (Chinese)](docs/sandbox-integration.md)
+[Roadmap](#project-roadmap) · [Sandbox integration guide (Chinese)](docs/sandbox-integration.md) · [Optional Nacos Agent Registry (Chinese)](docs/nacos-integration.md)
 
 ## Technology stack
 
@@ -44,7 +44,7 @@ Text attachments support TXT, Markdown, CSV, JSON, YAML, and log files. A messag
 
 ## Quick start
 
-Run the backend and frontend in separate terminals from the repository root.
+The default UI is the standalone React app in [frontend/](frontend/). Local development requires no Nacos server. Run the backend and frontend in separate terminals from the repository root.
 
 ```bash
 # Terminal 1
@@ -61,6 +61,8 @@ npm --prefix frontend run dev
 
 Open [localhost:5173](http://localhost:5173), click **连接后端** (Connect backend), and enter the access token. The UI and SSE connection can be previewed without a model key. Running an agent requires valid model credentials. Backend health is available at [localhost:8080/actuator/health](http://localhost:8080/actuator/health).
 
+Spring Boot redirects `/` and `/index.html` on port 8080 to the frontend. Start Vite separately even when opening the backend URL. Vite proxies `/api` to Spring Boot and exits if port 5173 is busy.
+
 The repository's `mvnw` script uses a locally installed Maven. The application reads environment variables from the process environment. See [.env.example](.env.example) for examples.
 
 ## Configuration
@@ -75,7 +77,17 @@ Spring Boot loads [application.yml](src/main/resources/application.yml). Use env
 | `AGENT_SKILLS_DIR` | External Skill directory, defaults to `config/skills` |
 | `AGENT_EXECUTION_MODE` | `local` by default or `sandbox` |
 | `AGENT_SHELL_ENABLED` | Expose the shell tool to the Agent. Defaults to false |
+| `AGENT_FRONTEND_URL` | Browser URL for the backend redirect. Defaults to `http://localhost:5173/` |
 | `AGENT_BACKEND_URL` | Vite proxy target. Defaults to `http://127.0.0.1:8080` |
+| `AGENT_NACOS_ENABLED` | Publish the workbench endpoint to Nacos. Defaults to `false` |
+
+### Running with or without Nacos
+
+The quick start runs independently. If your shell already enables registration, disable it for one launch with `AGENT_NACOS_ENABLED=false ./mvnw spring-boot:run`. In IntelliJ IDEA, leave **Active profiles** empty and set `AGENT_NACOS_ENABLED=false` in the run configuration.
+
+The switch is `agent.nacos.enabled` in [application-nacos.yml](src/main/resources/application-nacos.yml). Loading the `nacos` profile alone leaves registration off. To publish, follow the [Nacos setup guide (Chinese)](docs/nacos-integration.md), set `AGENT_NACOS_ENABLED=true`, and run `./mvnw spring-boot:run -Dspring-boot.run.profiles=nacos`. The backend publishes a persistent SSE endpoint once at startup. It does not send runtime instance heartbeats.
+
+### Skills and execution
 
 Store Skills as `config/skills/<name>/SKILL.md` with YAML front matter containing `name` and `description`. Configure MCP under `agent.tools.mcp-servers` or point `AGENT_TOOLS_CONFIG` to an external YAML or legacy JSON file. Local mode supports stdio, Streamable HTTP, and SSE. Sandbox mode supports remote HTTP and SSE.
 
@@ -111,7 +123,7 @@ npm --prefix frontend run build
 java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar
 ```
 
-Serve `frontend/dist` and proxy same-origin `/api` requests to the backend. Disable SSE buffering at the proxy and allow long-lived connections. Automated checks cover Harness execution, MCP, workbench queueing, and a protocol-compatible CubeSandbox fixture.
+Serve `frontend/dist` separately, set `AGENT_FRONTEND_URL` to its public URL before starting the JAR, and proxy same-origin `/api` requests to the backend. Disable SSE buffering at the proxy and allow long-lived connections. Automated checks cover Harness execution, MCP, workbench queueing, and a protocol-compatible CubeSandbox fixture.
 
 ## Repository layout and current boundaries
 

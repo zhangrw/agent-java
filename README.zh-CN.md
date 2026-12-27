@@ -6,7 +6,7 @@
 
 [![GitHub Star 数](https://img.shields.io/github/stars/zhangrw/agent-java?style=flat&label=Stars)](https://github.com/zhangrw/agent-java/stargazers)
 
-[路线图](ROADMAP.zh-CN.md) · [沙箱集成与适配器扩展](docs/sandbox-integration.md)
+[路线图](ROADMAP.zh-CN.md) · [沙箱集成与适配器扩展](docs/sandbox-integration.md) · [可选 Nacos Agent 注册](docs/nacos-integration.md)
 
 ## 技术栈与整体实现
 
@@ -43,7 +43,7 @@ flowchart LR
 
 ## 本地启动
 
-在项目根目录打开两个终端。
+默认界面由 [frontend/](frontend/) 下的独立 React 项目提供。单机开发无需安装或启动 Nacos。在项目根目录打开两个终端，分别启动后端和前端。
 
 ```bash
 # 终端一
@@ -60,6 +60,8 @@ npm --prefix frontend run dev
 
 打开 [http://localhost:5173](http://localhost:5173)，点击「连接后端」，填入与后端一致的访问令牌。健康检查位于 [http://127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health)。没有模型 API Key 也能打开页面、连接 SSE 和查看配置，执行模型任务需要有效凭据。
 
+访问后端 8080 端口的 `/` 或 `/index.html` 会跳转到独立前端，仍需单独启动 Vite。Vite 将 `/api` 请求代理到 Spring Boot。若 5173 端口已被占用，Vite 会报错退出。
+
 `mvnw` 使用本机 Maven 和项目 settings。请先通过 `java -version` 和 `mvn -v` 确认 JDK 25 和 Maven。项目不会自动加载 `.env`，变量需由 Shell 或部署环境提供。
 
 ## 配置入口
@@ -74,7 +76,21 @@ npm --prefix frontend run dev
 | `AGENT_SKILLS_DIR` | 外部 Skill 目录，默认 `config/skills` |
 | `AGENT_EXECUTION_MODE` | `local` 或 `sandbox`，默认本地 |
 | `AGENT_SHELL_ENABLED` | 是否向 Agent 暴露 Shell 工具，默认关闭 |
+| `AGENT_FRONTEND_URL` | 后端首页跳转的前端地址，默认 `http://localhost:5173/` |
 | `AGENT_BACKEND_URL` | Vite 代理目标，默认 `http://127.0.0.1:8080` |
+| `AGENT_NACOS_ENABLED` | 是否向 Nacos 发布工作台地址，默认 `false` |
+
+### 单机开发与 Nacos 注册开关
+
+按上面的本地启动步骤运行即可独立开发。如果当前终端已经开启注册，可用以下命令仅为本次启动关闭注册。
+
+```bash
+AGENT_NACOS_ENABLED=false ./mvnw spring-boot:run
+```
+
+在 IntelliJ IDEA 中，可将运行配置的 **Active profiles** 留空，并在环境变量中设置 `AGENT_NACOS_ENABLED=false`。
+
+开关位于 [application-nacos.yml](src/main/resources/application-nacos.yml) 的 `agent.nacos.enabled`。仅加载 `nacos` profile 仍会保持注册关闭。需要注册时，按 [Nacos 接入指南](docs/nacos-integration.md) 配置服务地址、账号和 Agent 信息，设置 `AGENT_NACOS_ENABLED=true`，再执行 `./mvnw spring-boot:run -Dspring-boot.run.profiles=nacos`。后端启动就绪后发布一次持久化的 SSE 地址，不维护运行实例心跳。
 
 ## 构建与部署
 
@@ -85,7 +101,7 @@ npm --prefix frontend run build
 java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar
 ```
 
-前端产物为 `frontend/dist`。部署静态站点，并将同源 `/api` 转发到后端。反向代理应关闭 SSE 响应缓冲，允许长连接。验证覆盖本地 Harness、工具调用、会话恢复、MCP、沙箱协议桩及工作台连续排队。
+将 `frontend/dist` 单独部署为静态站点，启动 JAR 前将 `AGENT_FRONTEND_URL` 设为浏览器可访问的前端地址。将同源 `/api` 请求转发到后端，反向代理应关闭 SSE 响应缓冲，允许长连接。验证覆盖本地 Harness、工具调用、会话恢复、MCP、沙箱协议桩及工作台连续排队。
 
 ## 目录
 
