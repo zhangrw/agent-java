@@ -1,0 +1,10 @@
+agent:
+  nacos:
+    enabled: ${AGENT_NACOS_ENABLED:false}
+    server-url: ${AGENT_NACOS_SERVER_URL:}
+    username: ${AGENT_NACOS_USERNAME:}
+    password: ${AGENT_NACOS_PASSWORD:}
+    namespace: ${AGENT_NACOS_NAMESPACE:public}
+    agent-name: ${AGENT_NACOS_AGENT_NAME:}
+    version: ${AGENT_NACOS_VERSION:}
+    endpoint: ${AGENT_NACOS_ENDPOINT:}
