@@ -12,6 +12,7 @@ management:
       exposure:
         include: health,info
 agent:
+  frontend-url: ${AGENT_FRONTEND_URL:http://localhost:5173/}
   api-key: ${AGENT_API_KEY:not-configured}
   base-url: ${AGENT_BASE_URL:https://api.openai.com/v1}
   model: ${AGENT_MODEL:gpt-4.1-mini}
