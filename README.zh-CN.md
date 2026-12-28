@@ -135,7 +135,7 @@ curl -N http://127.0.0.1:8080/api/workbench/demo/example \
 
 工作台默认使用 SQLite，数据库位于 `AGENT_DATA_DIR/workbench.sqlite`。每会话最多排队 32 条指令，保留最近 50 条执行记录。重启后按原顺序处理待执行指令，暂停状态和待审批任务可恢复；异常退出时正在执行的指令标记为中断，以免重复调用工具。工作台 SSE 按会话保留最近 64 个状态快照，重连可传 `Last-Event-ID`，游标超出窗口时返回最新完整状态。Harness 会话、审批文件和工作区继续使用现有目录。
 
-数据库扩展点为 `WorkbenchStore`。接入 PostgreSQL、MySQL 或 Oracle 时，提供该接口的 Spring Bean、对应驱动和建表 SQL，并将 `agent.workbench.store` 设为新实现的名称。适配器必须原子提交检查点与同版本事件。SQLite 的[建表 SQL](src/main/resources/db/sqlite/schema.sql)随项目发布。以下是供直接调用 Harness 的接口。
+SQLite 适配器使用 MyBatis-Plus 读写数据库。数据库扩展点为 `WorkbenchStore`。接入 PostgreSQL、MySQL 或 Oracle 时，提供该接口的 Spring Bean、对应驱动和建表 SQL，并将 `agent.workbench.store` 设为新实现的名称。适配器必须原子提交检查点与同版本事件。SQLite 的[建表 SQL](src/main/resources/db/sqlite/schema.sql)随项目发布。以下是供直接调用 Harness 的接口。
 
 ## 直接调用 Harness 的 SSE API
 

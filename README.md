@@ -138,7 +138,7 @@ Serve `frontend/dist` separately, set `AGENT_FRONTEND_URL` to its public URL bef
 
 The single-instance workbench stores up to 32 queued instructions and 50 history entries per session in `AGENT_DATA_DIR/workbench.sqlite`. On restart it drains queued instructions in order, preserves pauses and approvals, and marks interrupted executions to avoid retrying tool calls. Workbench SSE accepts a session-scoped `Last-Event-ID` to replay the most recent 64 state snapshots, falling back to the current snapshot for expired cursors. Harness sessions, approval files, and workspaces use their existing directories.
 
-To add PostgreSQL, MySQL, or Oracle, supply a `WorkbenchStore` bean, driver and schema, then select the adapter via `agent.workbench.store`. Commit each checkpoint and its event in one transaction. The [SQLite schema](src/main/resources/db/sqlite/schema.sql) is included.
+The SQLite adapter uses MyBatis-Plus mappers. To add PostgreSQL, MySQL, or Oracle, supply a `WorkbenchStore` bean, driver and schema, then select the adapter via `agent.workbench.store`. Commit each checkpoint and its event in one transaction. The [SQLite schema](src/main/resources/db/sqlite/schema.sql) is included.
 
 ## Project roadmap
 
