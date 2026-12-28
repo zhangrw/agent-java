@@ -133,7 +133,9 @@ curl -N http://127.0.0.1:8080/api/workbench/demo/example \
   -d '{"action":"send","message":"用工具计算 128 × 36","model":"gpt-4.1-mini","skills":[]}'
 ```
 
-队列每会话最多 32 条待执行指令，工作台保留最近 50 条完成记录，均存于后端进程内。重连能获取当前快照，后端重启会清空这部分数据。Harness 会话及工作区按各自存储规则持久化。以下是供直接调用 Harness 的接口。
+工作台默认使用 SQLite，数据库位于 `AGENT_DATA_DIR/workbench.sqlite`。每会话最多排队 32 条指令，保留最近 50 条执行记录。重启后按原顺序处理待执行指令，暂停状态和待审批任务可恢复；异常退出时正在执行的指令标记为中断，以免重复调用工具。工作台 SSE 按会话保留最近 64 个状态快照，重连可传 `Last-Event-ID`，游标超出窗口时返回最新完整状态。Harness 会话、审批文件和工作区继续使用现有目录。
+
+数据库扩展点为 `WorkbenchStore`。接入 PostgreSQL、MySQL 或 Oracle 时，提供该接口的 Spring Bean、对应驱动和建表 SQL，并将 `agent.workbench.store` 设为新实现的名称。适配器必须原子提交检查点与同版本事件。SQLite 的[建表 SQL](src/main/resources/db/sqlite/schema.sql)随项目发布。以下是供直接调用 Harness 的接口。
 
 ## 直接调用 Harness 的 SSE API
 
@@ -248,7 +250,6 @@ Skill 必须包含 YAML front matter 的 name、description。请求中提示“
 
 | 优先级 | 工作项 | 完成标准 |
 | --- | --- | --- |
-| P0 | 队列和执行记录持久化 | 服务重启后恢复待执行任务与审批，客户端可以按游标恢复事件 |
 | P0 | 用户身份与会话授权 | 用户身份关联会话，读写、审批和文件访问受授权约束 |
 | P0 | CubeSandbox 真实环境联调 | 用目标集群验证命令、文件、超时、快照恢复和资源清理 |
 | P1 | 完善执行恢复与多实例支持 | 对中断任务定义可恢复检查点，验证队列并发控制和故障行为 |

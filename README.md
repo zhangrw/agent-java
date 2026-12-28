@@ -136,7 +136,9 @@ Serve `frontend/dist` separately, set `AGENT_FRONTEND_URL` to its public URL bef
 | `config/` | MCP examples and sandbox profile |
 | `docs/` | Integration guide and screenshots |
 
-The workbench keeps up to 32 queued instructions and 50 recent completed entries per session in memory. A backend restart clears this workbench state. Harness conversation state and workspaces use their configured persistence. The current access model uses a shared token and is suited to local development. CubeSandbox has been tested against a protocol fixture. Live cluster validation, durable queues, user-level authorization, and OpenSandbox are tracked in the [roadmap](ROADMAP.md).
+The single-instance workbench stores up to 32 queued instructions and 50 history entries per session in `AGENT_DATA_DIR/workbench.sqlite`. On restart it drains queued instructions in order, preserves pauses and approvals, and marks interrupted executions to avoid retrying tool calls. Workbench SSE accepts a session-scoped `Last-Event-ID` to replay the most recent 64 state snapshots, falling back to the current snapshot for expired cursors. Harness sessions, approval files, and workspaces use their existing directories.
+
+To add PostgreSQL, MySQL, or Oracle, supply a `WorkbenchStore` bean, driver and schema, then select the adapter via `agent.workbench.store`. Commit each checkpoint and its event in one transaction. The [SQLite schema](src/main/resources/db/sqlite/schema.sql) is included.
 
 ## Project roadmap
 
@@ -157,7 +159,6 @@ The workbench keeps up to 32 queued instructions and 50 recent completed entries
 
 | Priority | Work | Acceptance criteria |
 | --- | --- | --- |
-| P0 | Durable queues and run history | Recover queued tasks and approvals after restart. Allow clients to resume the event stream from a cursor. |
 | P0 | User and session authorization | Scope session reads, writes, approvals, and file access to an authenticated user. |
 | P0 | Live CubeSandbox validation | Verify commands, files, deadlines, snapshots, and cleanup against a real cluster. |
 | P1 | Recoverable runs and multi-instance execution | Define checkpoints for resumable tasks and verify scheduling and failure recovery across instances. |

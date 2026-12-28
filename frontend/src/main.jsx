@@ -5,14 +5,14 @@ import { Alert, Button, Dropdown, Input, Modal, Popover, Select, Space, Tag } fr
 import { createParser } from 'eventsource-parser';
 import './style.css';
 
-async function connect(path, token, payload, signal, onEvent) {
+async function connect(path, token, payload, signal, onEvent, cursor) {
   const response = await fetch(path, {
     method: 'POST', signal,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    headers: { ...(cursor ? { 'Last-Event-ID': cursor } : {}), Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(payload),
   });
   if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）');
-  const parser = createParser({ onEvent: event => onEvent(JSON.parse(event.data)) });
+  const parser = createParser({ onEvent: event => onEvent(JSON.parse(event.data), event.id) });
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) parser.feed(chunk);
 }
 
@@ -42,13 +42,15 @@ function App() {
     if (!connection) return;
     const controller = new AbortController();
     let timer;
+    let cursor;
     async function watch() {
       try {
-        await connect(connection.path, connection.token, { action: 'watch' }, controller.signal, result => {
+        await connect(connection.path, connection.token, { action: 'watch' }, controller.signal, (result, id) => {
           if (activeConnection.current !== connection) return;
+          cursor = id;
           setState(result);
           setConnectionError('');
-        });
+        }, cursor);
         if (!controller.signal.aborted && activeConnection.current === connection) {
           setConnectionError('连接已断开，正在重连。');
         }

@@ -188,7 +188,7 @@ class HarnessIntegrationTest {
         modelGate = new java.util.concurrent.CountDownLatch(1);
         var props = properties();
         var service = new AgentService(new AgentFactory(props), props);
-        var workbench = new WorkbenchController(service, props, "alternate");
+        var workbench = new WorkbenchController(service, props, new SqliteWorkbenchStore(props), "alternate");
         var timeout = Duration.ofSeconds(15);
         try {
             workbench.stream("demo", "workbench", new WorkbenchController.Action(
