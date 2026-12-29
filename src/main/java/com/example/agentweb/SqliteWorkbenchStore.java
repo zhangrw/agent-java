@@ -1,42 +1,19 @@
 package com.example.agentweb;
 
-import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
-import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.SqlSessionFactory;
-import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Repository;
-import org.sqlite.SQLiteDataSource;
 
 @Repository
 @ConditionalOnProperty(name = "agent.workbench.store", havingValue = "sqlite", matchIfMissing = true)
 public class SqliteWorkbenchStore implements WorkbenchStore {
     private final SqlSessionFactory factory;
 
-    public SqliteWorkbenchStore(AgentProperties properties) throws IOException, SQLException {
-        var directory = Files.createDirectories(properties.dataDir().toAbsolutePath());
-        var source = new SQLiteDataSource();
-        source.setUrl("jdbc:sqlite:" + directory.resolve("workbench.sqlite"));
-        var schema = new ClassPathResource("db/sqlite/schema.sql").getContentAsString(StandardCharsets.UTF_8);
-        try (var connection = source.getConnection(); var statement = connection.createStatement()) {
-            statement.execute("PRAGMA journal_mode=WAL");
-            for (var sql : schema.split(";")) {
-                if (!sql.isBlank()) statement.execute(sql);
-            }
-        }
-        var configuration = new MybatisConfiguration(new Environment("sqlite", new JdbcTransactionFactory(), source));
-        configuration.addMapper(WorkbenchMappers.Sessions.class);
-        configuration.addMapper(WorkbenchMappers.Events.class);
-        factory = new MybatisSqlSessionFactoryBuilder().build(configuration);
+    public SqliteWorkbenchStore(SqlSessionFactory factory) {
+        this.factory = factory;
     }
 
     private static QueryWrapper<WorkbenchMappers.EventRow> eventsFor(SessionKey key) {

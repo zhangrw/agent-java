@@ -51,7 +51,7 @@ The default UI is the standalone React app in [frontend/](frontend/). Local deve
 export AGENT_API_KEY='your model API key'
 export AGENT_BASE_URL='https://api.openai.com/v1'
 export AGENT_MODEL='gpt-4.1-mini'
-export AGENT_ACCESS_TOKEN='your local API access token'
+python3 scripts/account.py create demo
 ./mvnw spring-boot:run
 
 # Terminal 2
@@ -59,7 +59,9 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open [localhost:5173](http://localhost:5173), click **连接后端** (Connect backend), and enter the access token. The UI and SSE connection can be previewed without a model key. Running an agent requires valid model credentials. Backend health is available at [localhost:8080/actuator/health](http://localhost:8080/actuator/health).
+Open [localhost:5173](http://localhost:5173), sign in with the personal token printed when creating the account. The UI and SSE connection can be previewed without a model key. Running an agent requires valid model credentials. Backend health is available at [localhost:8080/actuator/health](http://localhost:8080/actuator/health).
+
+Run account commands once per account from the repository root using the same `AGENT_DATA_DIR` as the service. Use `python3 scripts/account.py rotate demo` to issue a replacement token or `python3 scripts/account.py disable demo` to disable access on subsequent requests. SQLite stores only a SHA-256 digest of each random token. In the curl examples, set the client variable `AGENT_ACCESS_TOKEN` to the issued token. On upgrade, provision each existing username for its actual owner to retain access to existing workspaces. The former shared token is retired.
 
 Spring Boot redirects `/` and `/index.html` on port 8080 to the frontend. Start Vite separately even when opening the backend URL. Vite proxies `/api` to Spring Boot and exits if port 5173 is busy.
 
@@ -73,7 +75,6 @@ Spring Boot loads [application.yml](src/main/resources/application.yml). Use env
 | --- | --- |
 | `AGENT_API_KEY`, `AGENT_BASE_URL` | OpenAI-compatible provider credentials and endpoint |
 | `AGENT_MODEL`, `AGENT_SELECTABLE_MODELS` | Default model and comma-separated alternatives on that endpoint |
-| `AGENT_ACCESS_TOKEN` | Bearer token for API access |
 | `AGENT_SKILLS_DIR` | External Skill directory, defaults to `config/skills` |
 | `AGENT_EXECUTION_MODE` | `local` by default or `sandbox` |
 | `AGENT_SHELL_ENABLED` | Expose the shell tool to the Agent. Defaults to false |
@@ -159,7 +160,6 @@ The SQLite adapter uses MyBatis-Plus mappers. To add PostgreSQL, MySQL, or Oracl
 
 | Priority | Work | Acceptance criteria |
 | --- | --- | --- |
-| P0 | User and session authorization | Scope session reads, writes, approvals, and file access to an authenticated user. |
 | P0 | Live CubeSandbox validation | Verify commands, files, deadlines, snapshots, and cleanup against a real cluster. |
 | P1 | Recoverable runs and multi-instance execution | Define checkpoints for resumable tasks and verify scheduling and failure recovery across instances. |
 | P1 | Model provider configuration | Configure endpoints, credentials, and capabilities per model. Show reasoning controls where supported. |

@@ -11,21 +11,62 @@ async function connect(path, token, payload, signal, onEvent, cursor) {
     headers: { ...(cursor ? { 'Last-Event-ID': cursor } : {}), Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
     body: JSON.stringify(payload),
   });
-  if (!response.ok) throw new Error('请求失败（HTTP ' + response.status + '）');
+  if (!response.ok) throw Object.assign(new Error('请求失败（HTTP ' + response.status + '）'), { status: response.status });
   const parser = createParser({ onEvent: event => onEvent(JSON.parse(event.data), event.id) });
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) parser.feed(chunk);
 }
 
 function App() {
-  const [token, setToken] = useState(sessionStorage.getItem('agent-token') || '');
-  const [session, setSession] = useState(localStorage.getItem('agent-session') || 'default');
+  const [account, setAccount] = useState(null);
+  const [token, setToken] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function login(value) {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + value } });
+      if (!response.ok) throw new Error(response.status === 401 ? '个人令牌无效或已停用' : '无法连接服务');
+      const { username } = await response.json();
+      sessionStorage.setItem('agent-account-token', value);
+      setAccount({ username, token: value });
+      setToken('');
+    } catch (failure) {
+      sessionStorage.removeItem('agent-account-token');
+      setError(failure.message);
+    } finally { setBusy(false); }
+  }
+  function logout() {
+    sessionStorage.removeItem('agent-account-token');
+    setAccount(null);
+  }
+  useEffect(() => {
+    sessionStorage.removeItem('agent-token');
+    const saved = sessionStorage.getItem('agent-account-token');
+    if (saved) login(saved);
+  }, []);
+  if (account) return <Workbench key={account.username} {...account} logout={logout} />;
+  return <Modal title="登录 Agent 工作台" open closable={false} footer={null}>
+    <form className="connection-form" onSubmit={event => { event.preventDefault(); login(token.trim()); }}>
+      <label>个人访问令牌<Input.Password value={token} onChange={event => setToken(event.target.value)} /></label>
+      {error && <Alert type="error" title={error} />}
+      <Button type="primary" htmlType="submit" disabled={!token.trim() || busy} loading={busy}>登录</Button>
+    </form>
+  </Modal>;
+}
+
+function Workbench({ username, token, logout }) {
+  const sessionKey = 'agent-session:' + username;
+  const listKey = 'agent-sessions:' + username;
+  const [session, setSession] = useState(localStorage.getItem(sessionKey) || 'default');
   const [connection, setConnection] = useState(null);
   const activeConnection = useRef(null);
   const [connectionError, setConnectionError] = useState('');
   const [settings, setSettings] = useState(false);
   const [sessionAction, setSessionAction] = useState(null);
   const [sessions, setSessions] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('agent-sessions')) || [{ key: 'default', label: '默认会话' }]; }
+    try { return JSON.parse(localStorage.getItem(listKey)) || [{ key: 'default', label: '默认会话' }]; }
     catch { return [{ key: 'default', label: '默认会话' }]; }
   });
   const [state, setState] = useState(null);
@@ -56,6 +97,7 @@ function App() {
         }
       } catch (failure) {
         if (!controller.signal.aborted && activeConnection.current === connection) {
+          if (failure.status === 401) { logout(); return; }
           setConnectionError(failure.message);
         }
       }
@@ -73,25 +115,24 @@ function App() {
       const next = existing
         ? previous.map(item => item.key === id && title ? { ...item, label: title } : item)
         : [{ key: id, label: title || '新会话' }, ...previous];
-      localStorage.setItem('agent-sessions', JSON.stringify(next));
+      localStorage.setItem(listKey, JSON.stringify(next));
       return next;
     });
   }
   function open(id = session, accessToken = token) {
     if (!/^[\w-]{1,64}$/.test(id)) return setError('会话 ID 只能包含字母、数字、下划线和连字符');
-    sessionStorage.setItem('agent-token', accessToken);
-    localStorage.setItem('agent-session', id);
+    localStorage.setItem(sessionKey, id);
     remember(id);
     setSession(id); setSettings(false); setError('');
     setState(null); setModel(undefined); setSkills([]); setAttachments([]); setEffort('default'); setValue('');
     setConnectionError('');
-    const next = { id, token: accessToken, path: '/api/workbench/demo/' + encodeURIComponent(id) };
+    const next = { id, token: accessToken, path: '/api/workbench/' + encodeURIComponent(username) + '/' + encodeURIComponent(id) };
     activeConnection.current = next;
     setConnection(next);
   }
   useEffect(() => {
-    const saved = sessionStorage.getItem('agent-token');
-    if (saved && sessions.some(item => item.key === session)) open(session, saved);
+    open(session);
+    return () => { activeConnection.current = null; };
   }, []);
   function newSession() {
     open(crypto.randomUUID());
@@ -99,7 +140,7 @@ function App() {
   function removeSession(id) {
     const remaining = sessions.filter(item => item.key !== id);
     setSessions(remaining);
-    localStorage.setItem('agent-sessions', JSON.stringify(remaining));
+    localStorage.setItem(listKey, JSON.stringify(remaining));
     if (id !== (connection?.id || session)) return;
     if (remaining.length && connection) {
       open(remaining[0].key, connection.token);
@@ -116,8 +157,8 @@ function App() {
     setValue('');
     setError('');
     setSession(remaining[0]?.key || '');
-    if (remaining.length) localStorage.setItem('agent-session', remaining[0].key);
-    else localStorage.removeItem('agent-session');
+    if (remaining.length) localStorage.setItem(sessionKey, remaining[0].key);
+    else localStorage.removeItem(sessionKey);
   }
   async function action(payload) {
     if (!connection) return;
@@ -312,7 +353,7 @@ function App() {
     <Modal title="连接 Agent 服务" open={settings} onCancel={() => setSettings(false)} onOk={() => open()} okText="连接" cancelText="取消" okButtonProps={{ disabled: !token.trim() }}>
       <div className="connection-form">
         <label>会话 ID<Input value={session} onChange={event => setSession(event.target.value)} /></label>
-        <label>访问令牌<Input.Password value={token} onChange={event => setToken(event.target.value)} onPressEnter={() => { if (token.trim()) open(); }} /></label>
+        <Button onClick={() => { activeConnection.current = null; logout(); }}>退出账户 {username}</Button>
         {error && <Alert type="error" title={error} />}
       </div>
     </Modal>

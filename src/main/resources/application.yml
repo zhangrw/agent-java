@@ -17,7 +17,6 @@ agent:
   base-url: ${AGENT_BASE_URL:https://api.openai.com/v1}
   model: ${AGENT_MODEL:gpt-4.1-mini}
   selectable-models: ${AGENT_SELECTABLE_MODELS:}
-  access-token: ${AGENT_ACCESS_TOKEN:local-dev-token}
   data-dir: ${AGENT_DATA_DIR:.agent-data}
   skills-dir: ${AGENT_SKILLS_DIR:config/skills}
   # Optional legacy external YAML/JSON file; application.yml is the default source.

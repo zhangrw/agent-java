@@ -14,9 +14,9 @@ class WorkbenchControllerTest {
     @Test void workbenchRejectsMalformedSessionAndInstructionWithBadRequest() throws Exception {
         var props = new AgentProperties("test-key", "http://127.0.0.1", "test-model",
                 directory.resolve("data"), directory.resolve("skills"), null, 5,
-                Duration.ofSeconds(30), false, "test-token");
+                Duration.ofSeconds(30), false);
         var service = new AgentService(new AgentFactory(props), props);
-        var workbench = new WorkbenchController(service, props, new SqliteWorkbenchStore(props), "");
+        var workbench = new WorkbenchController(service, props, new SqliteWorkbenchStore(new SqliteDatabase().sqliteSessions(props)), "");
         var client = WebTestClient.bindToController(workbench).build();
         try {
             client.post().uri("/api/workbench/demo/invalid.session")

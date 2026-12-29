@@ -74,11 +74,11 @@ class WorkbenchRecoveryTest {
 
     private AgentProperties properties() {
         return new AgentProperties("key", "http://localhost", "model", directory, directory.resolve("skills"),
-                null, 5, timeout, false, "token");
+                null, 5, timeout, false);
     }
 
     private WorkbenchController controller(AgentProperties props, AgentService service) throws Exception {
-        return new WorkbenchController(service, props, new SqliteWorkbenchStore(props), "");
+        return new WorkbenchController(service, props, new SqliteWorkbenchStore(new SqliteDatabase().sqliteSessions(props)), "");
     }
 
     private ServerSentEvent<String> send(WorkbenchController controller, String message,

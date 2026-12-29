@@ -52,7 +52,7 @@ class HarnessIntegrationTest {
     @AfterEach void stopModel() { server.stop(0); }
     AgentProperties properties() {
         return new AgentProperties("test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "test-model",
-                directory.resolve("data"), directory.resolve("skills"), Files.exists(directory.resolve("tools.json")) ? directory.resolve("tools.json") : null, 5, Duration.ofSeconds(30), false, "test-token");
+                directory.resolve("data"), directory.resolve("skills"), Files.exists(directory.resolve("tools.json")) ? directory.resolve("tools.json") : null, 5, Duration.ofSeconds(30), false);
     }
     @Test void harnessExecutesRealToolAndRestoresConversation() throws Exception {
         var props = properties(); var factory = new AgentFactory(props); var key = new SessionKey("alice", "conversation");
@@ -126,12 +126,47 @@ class HarnessIntegrationTest {
     }
     @Test void webServerRedirectsToFrontendAndStreamsRealHarnessEvents() throws Exception {
         try (var application = new org.springframework.boot.builder.SpringApplicationBuilder(AgentWebApplication.class).run(
-                "--server.port=0", "--agent.api-key=test-key", "--agent.access-token=test-token",
+                "--server.port=0", "--agent.api-key=test-key",
                 "--agent.base-url=http://127.0.0.1:" + server.getAddress().getPort() + "/v1", "--agent.model=test-model",
                 "--agent.data-dir=" + directory.resolve("http-data"), "--agent.skills-dir=" + directory.resolve("http-skills"),
                 "--agent.tools-config=", "--agent.frontend-url=https://ui.example.com/workbench/")) {
             String base = "http://127.0.0.1:" + application.getEnvironment().getProperty("local.server.port");
             var client = java.net.http.HttpClient.newHttpClient();
+            var http = org.springframework.test.web.reactive.server.WebTestClient.bindToServer().baseUrl(base).build();
+            var db = application.getBean(org.apache.ibatis.session.SqlSessionFactory.class);
+            try (var session = db.openSession();
+                 var insert = session.getConnection().prepareStatement(
+                         "INSERT INTO agent_account(username, token_digest) VALUES (?, ?)")) {
+                for (String user : List.of("demo", "second")) {
+                    insert.setString(1, user);
+                    byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                            .digest((user + "-token").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    insert.setString(2, java.util.HexFormat.of().formatHex(digest));
+                    insert.executeUpdate();
+                }
+                session.commit(true);
+            }
+            http.get().uri("/api/me").header("Authorization", "Bearer second-token").exchange()
+                    .expectStatus().isOk().expectBody().jsonPath("$.username").isEqualTo("second");
+            http.get().uri("/api/me").header("Authorization", "Bearer unknown-token").exchange()
+                    .expectStatus().isUnauthorized();
+            for (String user : List.of("demo", "second")) {
+                http.get().uri("/api/users/" + user + "/sessions/http").header("Authorization", "Bearer " + user + "-token")
+                        .exchange().expectStatus().isOk();
+            }
+            String other = "/api/users/demo/sessions/http";
+            http.get().uri(other).header("Authorization", "Bearer second-token").exchange().expectStatus().isForbidden();
+            http.delete().uri(other + "/run").header("Authorization", "Bearer second-token").exchange().expectStatus().isForbidden();
+            for (String route : List.of(other + "/chat", other + "/approvals", "/api/workbench/demo/http")) {
+                http.post().uri(route).header("Authorization", "Bearer second-token").bodyValue(Map.of("action", "watch"))
+                        .exchange().expectStatus().isForbidden();
+            }
+            try (var session = db.openSession(); var stmt = session.getConnection().createStatement()) {
+                stmt.executeUpdate("UPDATE agent_account SET enabled=0 WHERE username='second'");
+                session.commit(true);
+            }
+            http.get().uri("/api/me").header("Authorization", "Bearer second-token").exchange()
+                    .expectStatus().isUnauthorized();
             for (String path : List.of("/", "/index.html")) {
                 var ui = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(base + path)).GET().build(),
                         java.net.http.HttpResponse.BodyHandlers.ofString());
@@ -144,13 +179,13 @@ class HarnessIntegrationTest {
                     .header("Content-Type", "application/json").build(), java.net.http.HttpResponse.BodyHandlers.ofString());
             assertThat(unauthorized.statusCode()).isEqualTo(401);
             var response = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(api))
-                    .header("Authorization", "Bearer test-token").header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer demo-token").header("Content-Type", "application/json")
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"message\":\"计算128乘36\"}")).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).withFailMessage(response.body()).isEqualTo(200);
             assertThat(response.headers().firstValue("content-type").orElse("")).contains("text/event-stream");
             assertThat(response.body()).contains("event:TOOL_CALL_START", "event:TOOL_RESULT_END", "event:TEXT_BLOCK_DELTA", "event:DONE").doesNotContain("event:ERROR");
             var bad = client.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(api))
-                    .header("Authorization", "Bearer test-token").header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer demo-token").header("Content-Type", "application/json")
                     .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"message\":\"\"}")).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
             assertThat(bad.statusCode()).isEqualTo(400);
         }
@@ -178,7 +213,7 @@ class HarnessIntegrationTest {
         new com.fasterxml.jackson.databind.ObjectMapper(new com.fasterxml.jackson.dataformat.yaml.YAMLFactory()).writeValue(yaml.toFile(), tree);
         var original = properties();
         var props = new AgentProperties(original.apiKey(), original.baseUrl(), original.model(), original.dataDir(), original.skillsDir(), yaml,
-                original.maxIters(), original.timeout(), original.shellEnabled(), original.accessToken());
+                original.maxIters(), original.timeout(), original.shellEnabled());
         var factory = new AgentFactory(props);
         var agent = factory.create(new SessionKey("demo", "yaml"));
         try { assertThat(agent.getToolkit().getToolNames()).contains("echo_test"); }
@@ -188,7 +223,7 @@ class HarnessIntegrationTest {
         modelGate = new java.util.concurrent.CountDownLatch(1);
         var props = properties();
         var service = new AgentService(new AgentFactory(props), props);
-        var workbench = new WorkbenchController(service, props, new SqliteWorkbenchStore(props), "alternate");
+        var workbench = new WorkbenchController(service, props, new SqliteWorkbenchStore(new SqliteDatabase().sqliteSessions(props)), "alternate");
         var timeout = Duration.ofSeconds(15);
         try {
             workbench.stream("demo", "workbench", new WorkbenchController.Action(

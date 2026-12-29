@@ -14,8 +14,8 @@ class SqliteWorkbenchStoreTest {
 
     @Test void duplicateEventRollsBackCheckpointUpdateAndPreservesOtherSessions() throws Exception {
         var properties = new AgentProperties("key", "http://localhost", "model", directory,
-                directory.resolve("skills"), null, 5, Duration.ofSeconds(5), false, "token");
-        var store = new SqliteWorkbenchStore(properties);
+                directory.resolve("skills"), null, 5, Duration.ofSeconds(5), false);
+        var store = new SqliteWorkbenchStore(new SqliteDatabase().sqliteSessions(properties));
         var key = new SessionKey("alice", "one");
         var other = new SessionKey("bob", "one");
         store.save(new WorkbenchStore.Checkpoint(other, 1, "other"), "other event");

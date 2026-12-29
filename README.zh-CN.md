@@ -50,7 +50,7 @@ flowchart LR
 export AGENT_API_KEY='你的模型 API Key'
 export AGENT_BASE_URL='https://api.openai.com/v1'
 export AGENT_MODEL='gpt-4.1-mini'
-export AGENT_ACCESS_TOKEN='你的本地接口访问令牌'
+python3 scripts/account.py create demo
 ./mvnw spring-boot:run
 
 # 终端二
@@ -58,7 +58,9 @@ npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-打开 [http://localhost:5173](http://localhost:5173)，点击「连接后端」，填入与后端一致的访问令牌。健康检查位于 [http://127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health)。没有模型 API Key 也能打开页面、连接 SSE 和查看配置，执行模型任务需要有效凭据。
+账户管理命令在仓库根目录运行，使用与服务相同的 `AGENT_DATA_DIR`。每个账户只需创建一次。管理员执行 `python3 scripts/account.py rotate demo` 可重新签发令牌，执行 `python3 scripts/account.py disable demo` 可停用账户。数据库仅保存随机令牌的 SHA-256 摘要。下文 curl 示例中的 `AGENT_ACCESS_TOKEN` 为客户端变量，请填入签发的个人令牌。升级已有部署时，为原会话目录的实际所有者创建同名账户，原共享令牌失效。
+
+打开 [http://localhost:5173](http://localhost:5173)，使用创建账户时输出的个人令牌登录。健康检查位于 [http://127.0.0.1:8080/actuator/health](http://127.0.0.1:8080/actuator/health)。没有模型 API Key 也能打开页面、连接 SSE 和查看配置，执行模型任务需要有效凭据。
 
 访问后端 8080 端口的 `/` 或 `/index.html` 会跳转到独立前端，仍需单独启动 Vite。Vite 将 `/api` 请求代理到 Spring Boot。若 5173 端口已被占用，Vite 会报错退出。
 
@@ -72,7 +74,6 @@ npm --prefix frontend run dev
 | --- | --- |
 | `AGENT_API_KEY`、`AGENT_BASE_URL` | OpenAI 兼容模型凭据和 API 地址 |
 | `AGENT_MODEL`、`AGENT_SELECTABLE_MODELS` | 默认模型及额外可选模型，额外列表用逗号分隔 |
-| `AGENT_ACCESS_TOKEN` | 工作台 API 的 Bearer Token |
 | `AGENT_SKILLS_DIR` | 外部 Skill 目录，默认 `config/skills` |
 | `AGENT_EXECUTION_MODE` | `local` 或 `sandbox`，默认本地 |
 | `AGENT_SHELL_ENABLED` | 是否向 Agent 暴露 Shell 工具，默认关闭 |
@@ -225,7 +226,7 @@ Skill 必须包含 YAML front matter 的 name、description。请求中提示“
 
 ## 配置与运行边界
 
-配置见 application.yml / .env.example。默认仅监听 127.0.0.1；默认令牌 local-dev-token 仅用于本地开发。当前使用共享 Bearer Token，持有者可访问路径中任意用户会话；对外提供多用户服务时需将 userId 绑定到实际认证身份，并接入会话授权。多副本部署还需外部会话锁和共享存储。
+Spring Security 在进入工作台或 Harness 接口前校验账户和路径所有者。会话状态、审批和工作区继续按用户及会话分目录。HTTP 授权仅约束服务接口；本地 Shell 和自定义工具使用服务进程的操作系统权限。多用户环境应使用隔离的执行后端处理不受信任的工具代码。
 
 健康检查：`GET /actuator/health`。打包后运行：`java -jar target/agent-sdk-web-0.0.1-SNAPSHOT.jar`。
 
@@ -250,7 +251,6 @@ Skill 必须包含 YAML front matter 的 name、description。请求中提示“
 
 | 优先级 | 工作项 | 完成标准 |
 | --- | --- | --- |
-| P0 | 用户身份与会话授权 | 用户身份关联会话，读写、审批和文件访问受授权约束 |
 | P0 | CubeSandbox 真实环境联调 | 用目标集群验证命令、文件、超时、快照恢复和资源清理 |
 | P1 | 完善执行恢复与多实例支持 | 对中断任务定义可恢复检查点，验证队列并发控制和故障行为 |
 | P1 | 模型供应商配置 | 按模型配置端点、凭据和能力，前端根据能力展示推理选项 |

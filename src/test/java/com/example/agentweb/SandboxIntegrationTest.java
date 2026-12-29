@@ -155,7 +155,7 @@ class SandboxIntegrationTest {
             model.toolName = "execute"; model.toolArguments = Map.of("command", "printf remote-agent");
             var original = model.properties();
             var properties = new AgentProperties(original.apiKey(), original.baseUrl(), original.model(), original.dataDir(), original.skillsDir(), null,
-                    original.maxIters(), original.timeout(), true, original.accessToken());
+                    original.maxIters(), original.timeout(), true);
             var factory = new AgentFactory(properties, new ExecutionBackendFactory(execution(), List.of(provider)), new ToolProperties());
             var service = new AgentService(factory, properties); var key = new SessionKey("demo", "sandbox-agent");
             var first = service.chat(key, "在沙箱执行命令", false).collectList().block(Duration.ofSeconds(30));
@@ -184,7 +184,7 @@ class SandboxIntegrationTest {
     }
     @Test void rejectsHostStdioMcpInSandboxMode() {
         var server = new io.agentscope.harness.agent.tools.McpServerConfig(); server.setTransport("stdio");
-        var props = new AgentProperties("key", "http://127.0.0.1/v1", "test", directory, directory, null, 5, Duration.ofSeconds(10), false, "token");
+        var props = new AgentProperties("key", "http://127.0.0.1/v1", "test", directory, directory, null, 5, Duration.ofSeconds(10), false);
         assertThatThrownBy(() -> new AgentFactory(props, new ExecutionBackendFactory(execution(), List.of(provider)),
                 new ToolProperties(List.of(), List.of(), Map.of("host", server)))).hasMessageContaining("stdio MCP");
     }
